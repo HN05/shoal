@@ -150,7 +150,6 @@ pub(crate) struct State {
     pub(crate) job_spaces: Mutex<HashSet<SpaceId>>,
     pub(crate) pool_offers: Mutex<Vec<crate::queue::pooled::PooledOffer>>,
     pub(crate) pool_claims: Mutex<Vec<crate::queue::pooled::PoolClaim>>,
-    pub(crate) pool_bids: Mutex<HashMap<SpaceId, bool>>,
     pub(crate) running_jobs: Mutex<Vec<shoal_schedule::stopping::RunningJob>>,
     chat_tokens: Mutex<HashMap<SpaceId, ScopeToken>>,
     pub(crate) attested: Mutex<Vec<shoal_daemon_base::attestations::Attestable>>,

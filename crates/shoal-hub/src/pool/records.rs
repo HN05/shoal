@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_ids::{
+    bid_ids::BidId,
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
@@ -95,6 +96,8 @@ pub(crate) struct Pooled {
 struct Granted {
     machine: MemberId,
     at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bid: Option<BidId>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -127,7 +130,11 @@ impl Pooled {
         Ok(PoolEntry {
             task: kept_messages::take(&self.task)?,
             pooled_at: self.pooled_at,
-            grant: (self.grant.clone()).map(|Granted { machine, at }| Grant { machine, at }),
+            grant: (self.grant.clone()).map(|Granted { machine, at, bid }| Grant {
+                machine,
+                at,
+                bid,
+            }),
             stopped: self.stopped,
         })
     }
@@ -317,13 +324,13 @@ pub(super) fn claim(
     machine: &MemberId,
     now: UnixTime,
 ) -> Result<Option<PooledTask>> {
-    claim_at(tx, space, machine, 0, now)
+    claim_at(tx, space, (machine, None), 0, now)
 }
 
 pub(super) fn claim_at(
     tx: &Write<'_>,
     space: &SpaceId,
-    machine: &MemberId,
+    (machine, bid): (&MemberId, Option<&BidId>),
     revision: u64,
     now: UnixTime,
 ) -> Result<Option<PooledTask>> {
@@ -344,6 +351,7 @@ pub(super) fn claim_at(
             pooled.grant = Some(Granted {
                 machine: machine.clone(),
                 at: now,
+                bid: bid.cloned(),
             });
         }
     }
@@ -437,6 +445,53 @@ pub(super) fn ungrant(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> bo
     pooled.grant = None;
     tx.put(&PoolWriter::new(), pooled);
     true
+}
+
+/// Whether the hub's grant of `space` is the one it gave `machine` for `bid`,
+/// or for no bid, so a delayed word about an earlier grant ends no later one.
+pub(super) fn grants_to(
+    state: &State,
+    space: &SpaceId,
+    (machine, bid): (&MemberId, Option<&BidId>),
+) -> bool {
+    let pooled = state.get::<PoolKind>(&Key::new(space.as_str()));
+    (pooled.and_then(|pooled| pooled.grant.as_ref()))
+        .is_some_and(|grant| &grant.machine == machine && grant.bid.as_ref() == bid)
+}
+
+/// Put the task of `space`, which `machine` won with `bid` and did not
+/// start, back in the pool under its space and number.
+pub(super) fn give_back(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    (machine, bid): (&MemberId, Option<&BidId>),
+) -> Result<()> {
+    let state = tx.state();
+    if !grants_to(&state, space, (machine, bid)) {
+        return Ok(());
+    }
+    if super::jobs::records::of_space(&state, space).is_some() {
+        return super::jobs::unclaim(tx, machine, space);
+    }
+    // Its hand-over's record says where such a space goes.
+    let handover =
+        (state.get::<PoolKind>(&Key::new(space.as_str()))).is_some_and(Pooled::is_handover);
+    if !handover && ungrant(tx, space, machine) {
+        crate::directory::release_space_claim(tx, machine, space)?;
+    }
+    Ok(())
+}
+
+/// Offer the hand-over of `space`, which `machine` won without room for it,
+/// to every machine again.
+pub(crate) fn offer_handover_again(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) {
+    let pooled = tx
+        .state()
+        .get::<PoolKind>(&Key::new(space.as_str()))
+        .cloned();
+    if pooled.is_some_and(|pooled| pooled.is_handover()) {
+        ungrant(tx, space, machine);
+    }
 }
 
 /// The number and claim stay with `machine` until it lists the space, so no

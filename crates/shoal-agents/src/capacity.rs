@@ -273,13 +273,6 @@ impl Room {
         self.fits(cost.memory())
     }
 
-    pub fn fits_without_more_memory(&self) -> Result<(), Unfit> {
-        match self {
-            Self::Free { .. } => Ok(()),
-            _ => self.fits(None),
-        }
-    }
-
     pub fn fits_measured(&self, expected: Option<u64>) -> Result<(), Unfit> {
         self.fits(expected)
     }

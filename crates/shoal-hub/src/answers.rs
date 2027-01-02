@@ -21,7 +21,7 @@ use super::{
     session::{Calls, unexpected},
     streams::Answering,
 };
-use crate::{Hub, daemon::Daemon, time::UnixTime};
+use crate::{Hub, daemon::Daemon, pool::bids::window::Joining, time::UnixTime};
 
 /// The daemon operation is held so an update never exits between a change and the reply that
 /// reports it. When the call revoked the caller's own credential, it also
@@ -239,16 +239,15 @@ impl Hub {
             }
             Call::Offers => Reply::Offers(self.offers_for(&**daemon, &member.id).await?),
             Call::Bid {
-                blocker_revision,
+                bid: id,
                 space,
+                blocker_revision,
                 capacity,
                 seed_delay,
-                displaces,
             } => {
                 let bid = Bid {
                     machine: member.id.clone(),
                     capacity,
-                    displaces,
                     seed_delay,
                 };
                 // A call its link outlived goes unheard, and the link's end
@@ -256,17 +255,31 @@ impl Hub {
                 let Some(link) = self.links.serving(&member.id, calls) else {
                     return Ok(Reply::Bid(BidOutcome::Lost));
                 };
-                let bid = (bid, Some(link));
-                let bid = self.record_bid(&**daemon, &space, blocker_revision, bid);
-                Reply::Bid(bid.await?)
+                let joining = Joining {
+                    id,
+                    bid,
+                    revision: blocker_revision,
+                    link: Some(link),
+                };
+                Reply::Bid(self.record_bid(&**daemon, &space, joining).await?)
+            }
+            Call::WithdrawBid { space, bid } => {
+                let link = self.links.serving(&member.id, calls);
+                let withdrawn = self.record_withdrawal((&member.id, link), &space, bid.as_ref());
+                Reply::Bid(withdrawn.await?)
             }
             Call::FollowPool => {
                 let (out, _) = answering.streams(false);
                 self.serve_pool_changes(out);
                 Reply::Streaming
             }
-            Call::Confirm { space, recorded } => {
-                (self.record_confirmed(&**daemon, &member.id, &space, recorded)).await?;
+            Call::Confirm {
+                space,
+                bid,
+                recorded,
+            } => {
+                let granted = (&member.id, bid.as_ref());
+                (self.record_confirmed(&**daemon, granted, &space, recorded)).await?;
                 Reply::Delivered
             }
             Call::Sent { space } => {
@@ -276,8 +289,9 @@ impl Hub {
             Call::ReportJobs { report } => {
                 Reply::JobsMerged(self.record_job_report(&member.id, *report).await?)
             }
-            Call::Unclaim { space } => {
-                self.record_unclaim(&member.id, &space).await?;
+            Call::Unclaim { space, bid } => {
+                let link = self.links.serving(&member.id, calls);
+                (self.record_return((&member.id, link), &space, bid.as_ref())).await?;
                 Reply::Delivered
             }
             Call::JobReran { job } => {

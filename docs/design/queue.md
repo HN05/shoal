@@ -385,10 +385,13 @@ independently over snapshots. The model deliberately leaves order open.
 ## Pooled starts
 
 Rank hub offers alongside local entries in one pass. A separate bidder
-could promise a slot or memory that local admission just spent. Reserve a
-slot for a start and memory for a CI job while bidding, but displace nothing
-until the hub grants the work. Release a losing bid. If a dependency blocks
-assigned work, keep the assignment and release capacity until it clears.
+could promise a slot or memory that local admission just spent. Bid only
+where the work fits now without displacing any, and reserve its slot, and a
+CI job's memory, once. An offer refused for room takes no turn from local
+work, since any machine may take it. The reservation ends with the bid,
+[three seconds later](hub.md#bids) at the latest. List it, so held-back work
+can name what holds the room. If a dependency blocks assigned work, keep the
+assignment and release capacity until it clears.
 
 Weigh a granted CI job at its rank, as any other build. One that no longer
 fits waits behind an earlier booking or books its own start. Going first

@@ -1,6 +1,6 @@
 use super::*;
 use crate::follow_ups::FollowUps;
-use crate::test_support::with_machines;
+use crate::test_support::{handed_task, with_machines};
 
 fn member(id: &str) -> MemberId {
     MemberId::from(id.to_owned())
@@ -64,22 +64,6 @@ fn a_placement_its_machine_did_not_release_starts_again_in_its_place() {
 fn a_placement_on_the_hub_chooses_no_machine() {
     let handover = Handover::placed(&space("talk"), &Destination::Hub);
     assert_eq!(handover.to, None);
-}
-
-/// The pool's task of `id`, handed over by the laptop.
-fn handed_task(id: &str) -> shoal_protocol::hub::pool::PooledTask {
-    let task = shoal_protocol::test_support::pooled_task(id, 4, "laptop", (None, 10));
-    shoal_protocol::hub::pool::PooledTask {
-        work: shoal_protocol::hub::pool::PooledWork::Handover {
-            from: member("laptop"),
-            rank: shoal_protocol::rank::CarriedRank {
-                priority: None,
-                tier: shoal_protocol::rank::Tier::Started,
-                created_at: crate::time::UnixTime::from_seconds(1),
-            },
-        },
-        ..task
-    }
 }
 
 /// A space taken over through the pool waits there until a machine wins

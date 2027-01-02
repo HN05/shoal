@@ -24,6 +24,10 @@ impl Queue for Idle {
 
     fn wake_admission(&self) {}
 
+    fn admit_now(&self) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move { anyhow::bail!("the queue holds no entry {entry}") })
     }
@@ -53,6 +57,10 @@ impl Queue for Measured {
     }
 
     fn wake_admission(&self) {}
+
+    fn admit_now(&self) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
 
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
         Idle.start_now(entry)

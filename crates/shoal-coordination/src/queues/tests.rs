@@ -298,7 +298,21 @@ fn a_stopped_pooled_start_waits_out_of_the_queue() {
     assert_eq!(ids, ["waiting"]);
 }
 
-struct OneBuild;
+fn pool_bid(machine: &str, repository: &str) -> shoal_protocol::model::PoolBid {
+    let bid = serde_json::json!({
+        "machine": {"id": machine, "name": machine}, "kind": "job",
+        "space_id": "ci", "number": 154, "name": "ci", "job": "musl-tests",
+        "reserves": {"job": {"memory": 4096}}, "repository_id": repository,
+    });
+    serde_json::from_value(bid).unwrap()
+}
+
+/// A machine with one running build and a bid, open until `bid_ends` once that
+/// is set.
+#[derive(Default)]
+struct OneBuild {
+    bid_ends: std::sync::Arc<std::sync::OnceLock<tokio::time::Instant>>,
+}
 
 impl crate::daemon::Queue for OneBuild {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
@@ -328,6 +342,12 @@ impl crate::daemon::Queue for OneBuild {
         Box::pin(async move { Ok(vec![build]) })
     }
 
+    fn pool_bids(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::PoolBid>>> {
+        let open = (self.bid_ends.get()).is_none_or(|ends| tokio::time::Instant::now() < *ends);
+        let bids = open.then(|| pool_bid("laptop", "repo"));
+        Box::pin(async move { Ok(bids.into_iter().collect()) })
+    }
+
     fn launch_parents(
         &self,
         _: &[QueueEntry],
@@ -345,7 +365,7 @@ impl crate::daemon::Queue for OneBuild {
 
 #[tokio::test]
 async fn this_machine_s_listing_holds_its_running_builds() {
-    let fixture = Fixture::supplying(|daemon| daemon.queue = Box::new(OneBuild)).await;
+    let fixture = Fixture::supplying(|daemon| daemon.queue = Box::new(OneBuild::default())).await;
     let queues = (fixture.coordination)
         .machine_queue(&*fixture.daemon, Caller::root(), Location::Here)
         .await
@@ -356,6 +376,41 @@ async fn this_machine_s_listing_holds_its_running_builds() {
         .map(|build| build.runs.as_deref())
         .collect();
     assert_eq!(runs, [Some("test")]);
+}
+
+#[tokio::test]
+async fn this_machine_s_bids_list_when_the_hub_cannot_answer() {
+    let fixture = Fixture::supplying(|daemon| {
+        daemon.queue = Box::new(OneBuild::default());
+        daemon.hub = Box::new(crate::stand_in::hub::Unreadable);
+    })
+    .await;
+    let (coordination, daemon) = (&fixture.coordination, &*fixture.daemon);
+    let here = coordination.machine_queue(daemon, Caller::root(), Location::Here);
+    assert_eq!(here.await.unwrap().bids, [pool_bid("laptop", "repo")]);
+    let everywhere = coordination.queues_everywhere(daemon, Caller::root());
+    let everywhere = everywhere.await.unwrap();
+    assert!(everywhere.hub_unreachable.is_some());
+    assert_eq!(everywhere.bids, [pool_bid("laptop", "repo")]);
+}
+
+#[tokio::test]
+async fn a_bid_that_held_work_back_is_listed_though_it_ended_while_the_hub_kept_silent() {
+    let queue = OneBuild::default();
+    let bid_ends = queue.bid_ends.clone();
+    let fixture = Fixture::supplying(|daemon| {
+        daemon.queue = Box::new(queue);
+        daemon.hub = Box::new(SilentHub);
+    })
+    .await;
+    tokio::time::pause();
+    let ends = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+    bid_ends.set(ends).unwrap();
+    let (coordination, daemon) = (&fixture.coordination, &*fixture.daemon);
+    let everywhere = coordination.queues_everywhere(daemon, Caller::root());
+    let everywhere = everywhere.await.unwrap();
+    assert!(everywhere.hub_unreachable.is_some());
+    assert_eq!(everywhere.bids, [pool_bid("laptop", "repo")]);
 }
 
 /// The restore of the asleep agent of `space`, which waits for an update.
@@ -402,6 +457,10 @@ impl crate::daemon::Queue for AsleepOnly {
     }
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn pool_bids(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::PoolBid>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

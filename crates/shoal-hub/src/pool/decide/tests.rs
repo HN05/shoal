@@ -14,14 +14,14 @@ use shoal_protocol::{
 
 use super::{
     AfterBid, Arrival, Followed, Heard, RecordJob, Settle, SettleHandover, SettleJob, Standing,
-    admits, after_bid, followed, following_machine, forgotten_without_hub, keeps, offers,
-    record_job, replayed_by, runs_following, settle, settle_handover, settle_job, standing,
+    admits, after_bid, followed, following_machine, forgotten_without_hub, offers, record_job,
+    records_win, replayed_by, runs_following, settle, settle_handover, settle_job, standing,
     started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
     pool::{
-        claims::{Step, Work},
+        claims::{Claimed as Claim, Step, Work},
         jobs::labels::Labels,
     },
     time::UnixTime,
@@ -66,23 +66,29 @@ fn a_recorded_claim_whose_agent_started_or_launch_went_confirms_its_grant() {
 #[test]
 fn a_bid_stays_until_the_hub_settles_it() {
     for start in [None, Some(PooledStart::Queued), Some(PooledStart::Unqueued)] {
-        assert_eq!(settle(Step::Bidding, start), Settle::Keep, "{start:?}");
+        for step in [Step::Bidding, Step::Expired] {
+            assert_eq!(settle(step, start), Settle::Keep, "{step:?} {start:?}");
+        }
     }
 }
 
 #[test]
 fn a_machine_in_no_hub_forgets_every_bid_and_job_claim_and_keeps_its_starts() {
     let job = Work::Job { memory: None };
-    for step in [Step::Bidding, Step::Claimed, Step::Recorded, Step::Queued] {
+    let bids = [Step::Bidding, Step::Expired, Step::Returning];
+    for step in bids
+        .into_iter()
+        .chain([Step::Claimed, Step::Recorded, Step::Queued])
+    {
         assert!(forgotten_without_hub(step, job), "{step:?}");
         let start = forgotten_without_hub(step, Work::Start);
-        assert_eq!(start, step == Step::Bidding, "{step:?}");
+        assert_eq!(start, bids.contains(&step), "{step:?}");
     }
 }
 
 #[test]
 fn a_machine_in_no_hub_forgets_its_claims_of_spaces_handed_over() {
-    for step in [Step::Bidding, Step::Claimed] {
+    for step in [Step::Bidding, Step::Expired, Step::Claimed] {
         assert!(forgotten_without_hub(step, Work::Handover), "{step:?}");
     }
 }
@@ -91,7 +97,9 @@ fn a_machine_in_no_hub_forgets_its_claims_of_spaces_handed_over() {
 fn a_claim_of_a_space_handed_over_stays_while_the_hub_grants_or_its_import_runs() {
     let keep = SettleHandover::Keep;
     let absent = (false, Arrival::Absent);
-    assert_eq!(settle_handover(Step::Bidding, false, absent), keep);
+    for bid in [Step::Bidding, Step::Expired] {
+        assert_eq!(settle_handover(bid, false, absent), keep);
+    }
     assert_eq!(settle_handover(Step::Claimed, true, absent), keep);
     let importing = (true, Arrival::Prepared);
     assert_eq!(settle_handover(Step::Claimed, false, importing), keep);
@@ -144,6 +152,7 @@ fn entry(space: &str, granted: bool) -> PoolEntry {
         grant: granted.then(|| Grant {
             machine: "desk".to_owned().into(),
             at: UnixTime::from_seconds(20),
+            bid: None,
         }),
         stopped: false,
     }
@@ -474,7 +483,11 @@ fn a_waiting_job_goes_back_at_once_as_its_machine_goes_dark_or_its_permits_fill(
 
 #[test]
 fn a_bid_or_a_grant_not_queued_yet_waits_for_its_outcome_unless_the_machine_goes_dark() {
-    for (step, granted) in [(Step::Bidding, false), (Step::Claimed, true)] {
+    for (step, granted) in [
+        (Step::Bidding, false),
+        (Step::Expired, false),
+        (Step::Claimed, true),
+    ] {
         let job = ClaimedJob::Gone;
         let kept = settle_job(step, job, granted, false);
         assert_eq!(kept, SettleJob::Keep, "{step:?}");
@@ -736,7 +749,10 @@ fn a_bid_stands_open_only_on_a_waiting_task_that_takes_bids() {
     let revision = granted.task.blocker_revision();
     assert_eq!(
         standing(Some(&granted), &desk),
-        Standing::Granted { revision }
+        Standing::Granted {
+            revision,
+            bid: None
+        }
     );
     assert_eq!(standing(Some(&granted), &laptop), Standing::Lost);
     assert_eq!(standing(None, &desk), Standing::Lost);
@@ -753,23 +769,43 @@ fn a_bid_on_a_stopped_task_loses() {
 }
 
 #[test]
-fn a_bid_that_never_reached_the_hub_drops_its_claim_unless_an_earlier_one_may_stand() {
-    assert!(matches!(after_bid(Heard::Unsent, false), AfterBid::Drop));
-    assert!(matches!(after_bid(Heard::Unsent, true), AfterBid::Keep));
-    assert_eq!(keeps(&Heard::Unsent), None, "the call tells nothing");
+fn only_a_bid_whose_end_is_unknown_keeps_its_claim_without_room() {
+    assert!(matches!(after_bid(Heard::Lost), AfterBid::Lose));
+    assert!(matches!(after_bid(Heard::Unsent), AfterBid::Lose));
+    assert!(matches!(after_bid(Heard::Nothing), AfterBid::Expire));
+    let won = Heard::Won {
+        task: Box::new(entry("won", false).task),
+        bid: None,
+    };
+    assert!(matches!(after_bid(won), AfterBid::Win { .. }));
 }
 
 #[test]
-fn a_claim_holds_its_room_until_the_hub_answers_its_bid() {
-    for heard in [Heard::Pending, Heard::Unanswered] {
-        assert_eq!(keeps(&heard), Some(true), "{heard:?}");
-        assert!(matches!(after_bid(heard, true), AfterBid::Keep));
+fn an_answer_records_a_win_only_for_the_attempt_it_names() {
+    let claim = |step| Claim {
+        space: "won".to_owned().into(),
+        step,
+        work: Work::Start,
+        repository: None,
+        blocker_revision: 0,
+        bid: Some("newer".to_owned().into()),
+        asked_at_once: false,
+    };
+    let (newer, older) = ("newer".to_owned().into(), "older".to_owned().into());
+    assert!(records_win(&claim(Step::Claimed), Some(&newer)));
+    assert!(!records_win(&claim(Step::Claimed), Some(&older)));
+    // The hub granted the machine the task, whichever of its bids won it.
+    assert!(records_win(&claim(Step::Expired), Some(&older)));
+    for settled in [Step::Bidding, Step::Recorded, Step::Queued] {
+        assert!(!records_win(&claim(settled), Some(&newer)), "{settled:?}");
     }
-    assert_eq!(keeps(&Heard::Lost), Some(false));
-    assert!(matches!(after_bid(Heard::Lost, true), AfterBid::Drop));
-    let task = Box::new(entry("won", false).task);
-    assert!(matches!(
-        after_bid(Heard::Won(task), true),
-        AfterBid::Record(_)
-    ));
+}
+
+#[test]
+fn a_returned_grant_s_claim_stays_until_the_hub_has_the_task() {
+    let returning = |granted| settle_job(Step::Returning, ClaimedJob::Gone, granted, false);
+    assert_eq!(returning(true), SettleJob::Keep);
+    assert_eq!(returning(false), SettleJob::Forget);
+    // The claim of a start stays as long as the hub's grants hold it.
+    assert_eq!(settle(Step::Returning, None), Settle::Forget);
 }

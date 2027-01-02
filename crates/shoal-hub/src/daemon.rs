@@ -459,6 +459,9 @@ pub trait Queue: Send + Sync {
 
     fn wake_admission(&self);
 
+    /// Admit what the queue has room for now, as one whole admission.
+    fn admit_now(&self) -> BoxFuture<'_, Result<()>>;
+
     /// An admission that started already stays as it is.
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>>;
 

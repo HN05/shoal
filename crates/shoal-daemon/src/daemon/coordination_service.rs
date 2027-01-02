@@ -302,6 +302,10 @@ impl Queue for Manager {
         Box::pin(self.agents.running_builds(self))
     }
 
+    fn pool_bids(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::PoolBid>>> {
+        Box::pin(self.pool_bids())
+    }
+
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
         self.agents.launch_parents(entries)
     }

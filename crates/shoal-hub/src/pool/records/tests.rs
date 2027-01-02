@@ -19,17 +19,19 @@ pub(super) fn pooled() -> Vec<Pooled> {
         pooled_at: UnixTime::from_seconds(1_700_000_000),
         stopped: false,
     };
-    let granted = Granted {
+    let granted = |bid: Option<&str>| Granted {
         machine: member("laptop"),
         at: UnixTime::from_seconds(1_700_000_060),
+        bid: bid.map(|bid| bid.to_owned().into()),
     };
     vec![
-        pooled("space-0", 1, Some("0.22.1"), Some(granted)),
+        pooled("space-0", 1, Some("0.22.1"), Some(granted(None))),
         pooled("space-1", 2, None, None),
         Pooled {
             stopped: true,
             ..pooled("space-2", 3, None, None)
         },
+        pooled("space-3", 4, None, Some(granted(Some("bid-3")))),
     ]
 }
 
@@ -64,8 +66,16 @@ fn a_stale_bid_cannot_grant_a_changed_start() {
     };
     edits.revision = 2;
     put(&tx, &member("laptop"), &task, at(20)).unwrap();
-    let bid =
-        |revision| super::claim_at(&tx, &task.space, &member("server"), revision, at(30)).unwrap();
+    let bid = |revision| {
+        super::claim_at(
+            &tx,
+            &task.space,
+            (&member("server"), None),
+            revision,
+            at(30),
+        )
+        .unwrap()
+    };
     assert!(bid(1).is_none());
     assert_eq!(granted_to(&tx.state()), None);
     assert_eq!(bid(2).unwrap().blocker_revision(), 2);
@@ -344,4 +354,75 @@ fn a_repeated_send_settles_its_assignees_again() {
     );
     assert!(Put::Kept.settles());
     assert!(!Put::Granted.settles(), "the claimer settles them");
+}
+
+#[test]
+fn a_return_puts_back_only_the_grant_it_names() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    put(&tx, &member("laptop"), &task(), at(20)).unwrap();
+    let (server, desk) = (member("server"), member("desk"));
+    let (first, second) = ("first".to_owned().into(), "second".to_owned().into());
+    let space = &task().space;
+    let grant = |machine, bid| super::claim_at(&tx, space, (machine, Some(bid)), 0, at(30));
+    assert!(grant(&server, &first).unwrap().is_some());
+    super::give_back(&tx, space, (&server, Some(&first))).unwrap();
+    assert_eq!(granted_to(&tx.state()), None);
+    let kept = &entries(&tx.state())[0].task;
+    assert_eq!((&kept.space, kept.number), (space, task().number));
+
+    assert!(grant(&server, &second).unwrap().is_some());
+    for (machine, bid) in [
+        (&server, Some(&first)),
+        (&server, None),
+        (&desk, Some(&second)),
+    ] {
+        super::give_back(&tx, space, (machine, bid)).unwrap();
+        assert!(super::grants_to(
+            &tx.state(),
+            space,
+            (&server, Some(&second))
+        ));
+    }
+}
+
+#[test]
+fn a_repeated_claim_keeps_the_bid_the_grant_names() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    put(&tx, &member("laptop"), &task(), at(20)).unwrap();
+    let server = member("server");
+    let (first, second) = ("first".to_owned().into(), "second".to_owned().into());
+    for bid in [&first, &second] {
+        let won = super::claim_at(&tx, &task().space, (&server, Some(bid)), 0, at(30)).unwrap();
+        assert!(won.is_some());
+    }
+    assert!(super::grants_to(
+        &tx.state(),
+        &task().space,
+        (&server, Some(&first))
+    ));
+}
+
+#[test]
+fn a_refused_handover_is_available_to_another_bidder_under_the_same_number() {
+    use crate::packages::handovers::{decide::Event, records};
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = crate::test_support::handed_task("handed");
+    let (from, winner) = (member("laptop"), member("desk"));
+    let handed = (&from, &task.space);
+    let _ = records::change(&tx, handed, Event::TakenOver { connected: false }).unwrap();
+    super::keep_handover(&tx, &task, at(20)).unwrap();
+    claim(&tx, &task.space, &winner, at(21)).unwrap().unwrap();
+    let (continues, _) = records::continue_won(&tx, handed, &winner).unwrap();
+    assert!(continues);
+    assert_eq!(granted_to(&tx.state()), Some(winner));
+    let _ = records::change(&tx, handed, Event::Refused).unwrap();
+    let offered = super::entry_of(&tx.state(), &task.space).unwrap();
+    assert!(offered.grant.is_none());
+    let again = claim(&tx, &task.space, &member("server"), at(22))
+        .unwrap()
+        .unwrap();
+    assert_eq!((again.space, again.number), (task.space, task.number));
 }

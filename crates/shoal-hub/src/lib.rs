@@ -26,6 +26,7 @@ pub use others::{OtherRecords, OtherSpace, OthersChange, SpaceCopy};
 pub use owners::ClaimFailure;
 pub use placement::Registration;
 pub use pool::{
+    bidding::OpenBid,
     claimed_space_unsettled,
     claims::{Step as ClaimStep, Work as ClaimedWork},
     claims_interest as pool_claims_interest, pool_claims,
@@ -171,7 +172,8 @@ pub struct Hub {
     imports: pool::imports::Imports,
     pool_changes: pool::offers::Changes,
     bids: pool::bids::Bids,
-    maybe_kept: pool::maybe_kept::MaybeKept,
+    holds: pool::holds::Holds,
+    late_wins: pool::holds::LateWins,
     rollouts: rollouts::Rollouts,
     runner_labels: pool::RunnerLabels,
     view_batches: tokio::sync::watch::Sender<replica::view_batches::ViewBatches>,
@@ -248,7 +250,8 @@ impl Hub {
             imports: Default::default(),
             pool_changes: Default::default(),
             bids: Default::default(),
-            maybe_kept: Default::default(),
+            holds: Default::default(),
+            late_wins: Default::default(),
             rollouts: Default::default(),
             runner_labels: Default::default(),
             view_batches: Default::default(),
@@ -312,6 +315,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_continuing(&daemon),
         hub.keep_retiring_after_own_moves(&*daemon),
         hub.keep_tending_pool(&daemon),
+        hub.keep_bidding(&daemon),
         hub.keep_rolling_out(&daemon),
         hub.keep_staging(&*daemon),
         hub.keep_switching(&*daemon),

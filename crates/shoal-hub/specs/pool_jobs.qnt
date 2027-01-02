@@ -16,7 +16,7 @@ module pool_jobs {
   type Row = NoRow | Waiting | Granted(str) | Recorded(str)
 
   // Models `claims::Step`.
-  type Step = NoClaim | Bidding | Claimed | Won | Queued
+  type Step = NoClaim | Bidding | Expired | Claimed | Won | Queued
 
   type Entry = NoEntry | InQueue | Admitted
 
@@ -132,9 +132,46 @@ module pool_jobs {
   action grant(m: str): bool = all {
     st.hubUp,
     st.row == Waiting,
-    st.step.get(m) == Bidding,
     st.bids.contains(m),
-    st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed), bids: Set() },
+    st' = { ...st, row: Granted(m), bids: Set() },
+  }
+
+  // Models `AfterBid::Win`: the answer comes while the bid holds room.
+  action hearWon(m: str): bool = all {
+    st.hubUp,
+    st.row == Granted(m),
+    st.step.get(m) == Bidding,
+    st' = { ...st, step: st.step.set(m, Claimed) },
+  }
+
+  // Models `claims::expire`: the answer did not come in three seconds, or
+  // the daemon restarted.
+  action expire(m: str): bool = all {
+    st.step.get(m) == Bidding,
+    st' = { ...st, step: st.step.set(m, Expired) },
+  }
+
+  // Models `record_granted` reading a grant whose claim is gone: the job
+  // started here before the hub heard so, or its start ended.
+  action rereadGrant(m: str): bool = all {
+    st.hubUp,
+    st.row == Granted(m),
+    st.step.get(m) == NoClaim,
+    st.entry.get(m) != InQueue,
+    st' = if (st.entry.get(m) == Admitted)
+      { ...st, row: Recorded(m), clock: st.clock + 1, recordedAt: st.clock }
+    else { ...st, step: st.step.set(m, Expired) },
+  }
+
+  // Models `admit_late`.
+  action admitLate(m: str): bool = all {
+    st.hubUp,
+    st.row == Granted(m),
+    st.step.get(m) == Expired,
+    not(st.dark.get(m)),
+    not(st.permitsFull.get(m)),
+    hasRoom(m),
+    st' = { ...st, step: st.step.set(m, Claimed) },
   }
 
   // Models `start_pooled_now`.
@@ -142,7 +179,7 @@ module pool_jobs {
     st.hubUp,
     st.row == Waiting,
     st.reported.get(m),
-    Set(NoClaim, Bidding).contains(st.step.get(m)),
+    Set(NoClaim, Bidding, Expired).contains(st.step.get(m)),
     st.entry.get(m) == NoEntry,
     st' = { ...st,
       row: Granted(m),
@@ -222,19 +259,19 @@ module pool_jobs {
     st' = { ...st, step: st.step.set(m, Bidding), bids: st.bids.union(Set(m)) },
   }
 
-  // Models `settled_bid` and `arbitrate_bids` answering lost a kept bid
-  // for a job that waits no more, as `m` bids again.
+  // Models `arbitrate_bids` losing the bids for a job that waits no more or
+  // whose window closed without an eligible one, and `record_withdrawal`.
   action answerLost(m: str): bool = all {
     st.hubUp,
-    st.row != Waiting,
     st.bids.contains(m),
     st' = { ...st, bids: st.bids.exclude(Set(m)) },
   }
 
-  // Models `drop_bid`.
+  // Models `claims::lose`.
   action loseBid(m: str): bool = all {
-    st.step.get(m) == Bidding,
-    or { not(st.hubUp), st.row != Waiting },
+    st.hubUp,
+    Set(Bidding, Expired).contains(st.step.get(m)),
+    st.row != Granted(m),
     not(st.bids.contains(m)),
     st' = { ...st, step: st.step.set(m, NoClaim) },
   }
@@ -292,20 +329,21 @@ module pool_jobs {
     st' = setEntry(st, m, NoEntry, 0),
   }
 
-  // Models `release_job`.
+  // Models `return_task`.
   action release(m: str): bool = all {
     st.hubUp,
     st.entry.get(m) == NoEntry,
     or {
       Set(Won, Queued).contains(st.step.get(m)),
-      Set(Bidding, Claimed).contains(st.step.get(m)) and st.dark.get(m),
+      Set(Bidding, Expired, Claimed).contains(st.step.get(m)) and st.dark.get(m),
+      st.step.get(m) == Expired and st.row == Granted(m),
       st.step.get(m) == Claimed and st.row != Granted(m),
     },
     st' = { ...st,
       row: if (st.row == Recorded(m) or st.row == Granted(m)) Waiting else st.row,
       recordedAt: if (st.row == Recorded(m)) -1 else st.recordedAt,
       step: st.step.set(m, NoClaim),
-      // Models `record_unclaim`, which withdraws the claim's bid.
+      // Models `record_return`, which withdraws the claim's bid.
       bids: st.bids.exclude(Set(m)),
     },
   }
@@ -361,6 +399,10 @@ module pool_jobs {
       reportListed(m),
       reportUnlisted(m),
       grant(m),
+      hearWon(m),
+      expire(m),
+      rereadGrant(m),
+      admitLate(m),
       startNow(m),
       queueHere(m),
       forgetUnlisted(m),
@@ -406,11 +448,12 @@ module pool_jobs {
     jobsIn(st, m) <= MAX_JOBS + (if (st.now.get(m)) 1 else 0))
 
   val bidsOnlyByReporters = MACHINES.forall(m =>
-    st.step.get(m) == Bidding implies st.reported.get(m))
+    Set(Bidding, Expired).contains(st.step.get(m)) implies st.reported.get(m))
 
-  // The window keeps a bid only of a machine whose claim still bids, so a
-  // grant never goes to room the machine gave back.
-  val keptBidsClaim = MACHINES.forall(m => st.bids.contains(m) implies st.step.get(m) == Bidding)
+  // The window keeps a bid only of a machine whose claim waits for its
+  // outcome, so no bid the machine settled wins.
+  val keptBidsClaim = MACHINES.forall(m =>
+    st.bids.contains(m) implies Set(Bidding, Expired).contains(st.step.get(m)))
 
   val invariants = and {
     keptBidsClaim,
@@ -434,6 +477,7 @@ module pool_jobs {
       .then(bid("m1"))
       .then(bid("m2"))
       .then(grant("m2"))
+      .then(hearWon("m2"))
       .then(loseBid("m1"))
       .then(queueWon("m2"))
       .then(confirm("m2"))
@@ -456,6 +500,7 @@ module pool_jobs {
       .then(reportListed("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(queueWon("m1"))
       .then(localStarts("m1"))
       .fail()
@@ -468,6 +513,7 @@ module pool_jobs {
       .then(reportListed("m2"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(queueWon("m1"))
       .then(confirm("m1"))
       .then(goDark("m1"))
@@ -476,6 +522,7 @@ module pool_jobs {
       .expect(st.row == Waiting and st.number == 1)
       .then(bid("m2"))
       .then(grant("m2"))
+      .then(hearWon("m2"))
       .then(queueWon("m2"))
       .expect(st.space.get("m2") == 1 and invariants)
 
@@ -485,6 +532,7 @@ module pool_jobs {
       .then(reportListed("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(goDark("m1"))
       .then(release("m1"))
       .expect(st.row == Waiting and st.step.get("m1") == NoClaim and invariants)
@@ -495,6 +543,7 @@ module pool_jobs {
       .then(reportListed("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(queueWon("m1"))
       .then(permitsFill("m1"))
       .then(dropClaimed("m1"))
@@ -509,6 +558,7 @@ module pool_jobs {
       .then(reportListed("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(queueWon("m1"))
       .then(confirm("m1"))
       .then(admit("m1"))
@@ -541,6 +591,7 @@ module pool_jobs {
       .then(reportListed("m2"))
       .then(bid("m2"))
       .then(grant("m2"))
+      .then(hearWon("m2"))
       .then(queueWon("m2"))
       .expect(st.space.get("m2") == 1 and invariants)
 
@@ -550,6 +601,7 @@ module pool_jobs {
       .then(reportListed("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(runCancelled)
       .then(reportUnlisted("m1"))
       .then(release("m1"))
@@ -588,6 +640,7 @@ module pool_jobs {
       .then(readReport("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
+      .then(hearWon("m1"))
       .then(queueWon("m1"))
       .then(confirm("m1"))
       .then(reportListed("m1"))
@@ -633,5 +686,98 @@ module pool_jobs {
       .expect(not(st.bids.contains("m1")) and st.step.get("m1") == NoClaim)
       .then(bid("m2"))
       .then(grant("m2"))
+      .then(hearWon("m2"))
       .expect(st.row == Granted("m2") and invariants)
+
+  run aBidKeepsItsRoomFromLocalWorkTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(localStarts("m1"))
+      .fail()
+
+  run anExpiredBidLeavesItsRoomToLocalWorkTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(hubGoes)
+      .then(expire("m1"))
+      .then(localStarts("m1"))
+      .expect(jobsIn(st, "m1") == 1 and st.step.get("m1") == Expired and invariants)
+      .then(hubComes)
+      .then(loseBid("m1"))
+      .expect(st.row == Waiting and st.step.get("m1") == NoClaim)
+
+  run aGrantAtExpiryCannotTakeOverTheBidTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(expire("m1"))
+      .then(hearWon("m1"))
+      .fail()
+
+  run aLostWinningReplyStartsTheJobOnceTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(expire("m1"))
+      .expect(jobsIn(st, "m1") == 0)
+      .then(admitLate("m1"))
+      .then(queueWon("m1"))
+      .then(confirm("m1"))
+      .then(admit("m1"))
+      .then(launch("m1"))
+      .then(runnerTakes("m1"))
+      .expect(st.started == Set("m1") and invariants)
+
+  run aStartedJobWhoseConfirmationWasLostStaysTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(hearWon("m1"))
+      .then(queueWon("m1"))
+      .then(admit("m1"))
+      .then(launch("m1"))
+      .expect(st.row == Granted("m1") and not(hasRoom("m1")))
+      .then(rereadGrant("m1"))
+      .expect(st.row == Recorded("m1") and st.entry.get("m1") == Admitted and invariants)
+
+  run aLateWinTakesNoRoomLocalWorkHoldsTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(expire("m1"))
+      .then(localStarts("m1"))
+      .then(admitLate("m1"))
+      .fail()
+
+  run aReturnedLateWinKeepsItsNumberTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(expire("m1"))
+      .then(localStarts("m1"))
+      .then(release("m1"))
+      .expect(st.row == Waiting and st.number == 1)
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .then(hearWon("m2"))
+      .then(queueWon("m2"))
+      .expect(st.space.get("m2") == 1 and invariants)
 }

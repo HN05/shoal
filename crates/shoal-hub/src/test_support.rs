@@ -79,6 +79,12 @@ pub async fn join_stand_in(
     member: &str,
     answer: impl Fn(Call) -> Reply + Send + Sync + 'static,
 ) -> Linked {
+    let link = answering(answer);
+    join_over(hub, member, &link).await;
+    link
+}
+
+pub(crate) async fn join_over(hub: &Hub, member: &str, link: &Linked) {
     let key = KeyPair::generate().unwrap();
     let joined = Joined {
         membership: Membership {
@@ -95,9 +101,7 @@ pub async fn join_stand_in(
     (hub.store.write(move |tx| membership::save(tx, &joined)))
         .await
         .unwrap();
-    let link = answering(answer);
     serve_welcomed(hub, link.opener.clone()).await;
-    link
 }
 
 pub async fn answer_hub_call(hub: &Hub, daemon: &dyn crate::daemon::Daemon, call: Call) -> Reply {
@@ -273,4 +277,20 @@ pub async fn submit_next(
     hub.submit_notice(sender, member, number, notice)
         .await
         .map(Some)
+}
+
+#[cfg(test)]
+pub(crate) fn handed_task(id: &str) -> shoal_protocol::hub::pool::PooledTask {
+    let task = shoal_protocol::test_support::pooled_task(id, 4, "laptop", (None, 10));
+    shoal_protocol::hub::pool::PooledTask {
+        work: shoal_protocol::hub::pool::PooledWork::Handover {
+            from: "laptop".to_owned().into(),
+            rank: shoal_protocol::rank::CarriedRank {
+                priority: None,
+                tier: shoal_protocol::rank::Tier::Started,
+                created_at: crate::time::UnixTime::from_seconds(1),
+            },
+        },
+        ..task
+    }
 }

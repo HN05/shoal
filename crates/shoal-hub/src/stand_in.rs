@@ -284,6 +284,18 @@ impl StandIn {
         }
     }
 
+    pub(crate) fn queueing(
+        self,
+        queue: impl Queue + 'static,
+        jobs: impl PooledJobs + 'static,
+    ) -> Self {
+        Self {
+            queue: Box::new(queue),
+            pooled_jobs: Box::new(jobs),
+            ..self
+        }
+    }
+
     pub(crate) fn viewing(self, view: own_records::OwnView) -> Self {
         Self {
             own_records: Box::new(view),
@@ -317,9 +329,18 @@ impl StandIn {
         }
     }
 
+    pub(crate) fn continuing(self, continued: Arc<Mutex<Vec<SpaceId>>>) -> Self {
+        Self {
+            packages: Box::new(packages::Continues(Some(continued))),
+            spaces: Box::new(spaces::NoSpaces),
+            ..self
+        }
+    }
+
     pub(crate) fn continuing_none(self) -> Self {
         Self {
-            packages: Box::new(packages::ContinuesNone),
+            packages: Box::new(packages::Continues(None)),
+            spaces: Box::new(spaces::NoSpaces),
             ..self
         }
     }

@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "BidId": {
+      "type": "string"
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -10,10 +13,21 @@
       "oneOf": [
         {
           "enum": [
-            "bidding",
             "claimed",
             "queued"
           ],
+          "type": "string"
+        },
+        {
+          "const": "bidding",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "type": "string"
+        },
+        {
+          "const": "returning",
           "type": "string"
         },
         {
@@ -88,13 +102,20 @@
     "asked_at_once": {
       "type": "boolean"
     },
+    "bid": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BidId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "blocker_revision": {
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
-    },
-    "displaces": {
-      "type": "boolean"
     },
     "repository_id": {
       "anyOf": [
@@ -120,8 +141,7 @@
     "space_id",
     "step",
     "work",
-    "blocker_revision",
-    "displaces"
+    "blocker_revision"
   ],
   "title": "Claimed",
   "type": "object"

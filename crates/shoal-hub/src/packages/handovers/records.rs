@@ -35,7 +35,7 @@ shoal_store::operation_lifecycle! {
         Placed => Released, Claimed;
         Kept => Released, Claimed;
         Released => Continuing, Claimed;
-        Continuing => Importing, Claimed;
+        Continuing => Released, Importing, Claimed;
         Importing => Claimed;
     }
 }
@@ -181,8 +181,17 @@ pub(crate) fn change(
 ) -> Result<(Step, FollowUps)> {
     let recorded = of_space(&tx.state(), from, space)?;
     let current = (recorded.as_ref()).map(|recorded| (recorded.id, &recorded.standing));
+    let refused = matches!(event, Event::Refused);
     let step = decide(space, current, event)?;
     let follow_ups = apply(tx, (from, space), recorded.as_ref(), &step)?;
+    let winner = recorded.and_then(|recorded| recorded.standing.handover.to);
+    if refused
+        && step != Step::Unchanged
+        && let Some(winner) = winner
+    {
+        crate::pool::offer_handover_again(tx, space, &winner);
+        return Ok((step, follow_ups.and(FollowUps::pool())));
+    }
     Ok((step, follow_ups))
 }
 

@@ -21,7 +21,7 @@ use super::{
     expiry,
     held_jobs::HeldJob,
     limits::{Admission, Assumed, Waiting, Wake, Won, Work, admit},
-    pooled::{ClaimedWork, PooledOffer},
+    pooled::PooledOffer,
     slots::Slot,
     state::{OneShotWork, Passed, WaitingOneShot, job_ending},
     store::{QueuedRow, queued_rows},
@@ -183,16 +183,6 @@ impl WaitingWork {
         let entry = self.entries.iter().find(|entry| &entry.id == id)?;
         match entry.work {
             Work::Job { cost } => Some(cost),
-            _ => None,
-        }
-    }
-
-    fn claimed(&self, id: &QueueEntryId) -> Option<ClaimedWork> {
-        let entry = self.entries.iter().find(|entry| &entry.id == id)?;
-        match entry.work {
-            Work::Pooled if entry.light => Some(ClaimedWork::LightStart),
-            Work::Pooled => Some(ClaimedWork::Start),
-            Work::PooledJob { cost } => Some(ClaimedWork::Job(cost)),
             _ => None,
         }
     }
@@ -400,11 +390,12 @@ impl Agents {
         let (pooled, admitted): (Vec<_>, Vec<_>) =
             (admission.admitted.iter().cloned()).partition(|id| work.pooled.contains_key(id));
         for id in &pooled {
-            let (Some(offer), Some(claimed)) = (work.pooled.get(id), work.claimed(id)) else {
+            let (Some(offer), Some(claimed)) =
+                (work.pooled.get(id), admission.pooled.get(id).copied())
+            else {
                 continue;
             };
-            let displaces = admission.displacing.contains(id);
-            if let Err(error) = daemon.pool().hold_pooled(offer, claimed, displaces).await {
+            if let Err(error) = daemon.pool().hold_pooled(offer, claimed).await {
                 let space = &offer.space;
                 crate::log!("could not hold room for the pooled task of space {space}: {error:#}");
             }

@@ -18,6 +18,42 @@
       ],
       "type": "string"
     },
+    "BidReservation": {
+      "oneOf": [
+        {
+          "enum": [
+            "agent_slot"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "job": {
+              "properties": {
+                "memory": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "memory"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "job"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "light_agent",
+          "type": "string"
+        }
+      ]
+    },
     "BlockerKind": {
       "enum": [
         "space",
@@ -1343,6 +1379,66 @@
       },
       "type": "object"
     },
+    "PoolBid": {
+      "properties": {
+        "elsewhere": {
+          "type": "boolean"
+        },
+        "job": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/QueueKind"
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reserves": {
+          "$ref": "#/$defs/BidReservation"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "machine",
+        "kind",
+        "space_id",
+        "number",
+        "name",
+        "reserves"
+      ],
+      "type": "object"
+    },
     "PooledEntry": {
       "properties": {
         "blockers": {
@@ -1671,6 +1767,12 @@
     },
     "Queues": {
       "properties": {
+        "bids": {
+          "items": {
+            "$ref": "#/$defs/PoolBid"
+          },
+          "type": "array"
+        },
         "disk": {
           "anyOf": [
             {

@@ -65,11 +65,11 @@ fn a_replacement_survives_a_lost_grant_reply_and_excludes_a_racing_edit() {
         0
     );
     assert!(
-        records::claim_at(&tx, &task.space, &laptop, 0, now)
+        records::claim_at(&tx, &task.space, (&laptop, None), 0, now)
             .unwrap()
             .is_none()
     );
-    let granted = records::claim_at(&tx, &task.space, &laptop, 1, now)
+    let granted = records::claim_at(&tx, &task.space, (&laptop, None), 1, now)
         .unwrap()
         .unwrap();
     let edit = SpaceChange {
@@ -135,7 +135,8 @@ fn a_stopped_start_can_drop_its_last_blocker_without_resuming() {
         remove_blocker: vec![FIRST.into()],
         ..Default::default()
     }));
-    let bid = || records::claim_at(&tx, &task.space, &hub().id, 1, UnixTime::EPOCH).unwrap();
+    let bid =
+        || records::claim_at(&tx, &task.space, (&hub().id, None), 1, UnixTime::EPOCH).unwrap();
     assert!(bid().is_none());
     run(Command::Resume);
     let PooledWork::Start { launch, .. } = bid().unwrap().work else {

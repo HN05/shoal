@@ -1316,7 +1316,6 @@ fn a_pooled_start_bids_whatever_memory_is_left_and_waits_for_readings_and_limits
     let pass = super::admit(&[], &queue, &limits(capacity::AgentRoom::Open), false);
     assert_eq!(pass.admitted, ["pooled"]);
     assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
-    assert!(pass.displacing.is_empty(), "{:?}", pass.displacing);
     assert!(pass.claimants.is_empty(), "{:?}", pass.claimants);
 
     let held = limits(capacity::AgentRoom::Held(unread()));
@@ -1359,14 +1358,14 @@ fn a_job_s_bid_keeps_its_room_from_local_work_after_it() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = one_gib_beside(vec![command_giver("build", new, 4 * GIB)]);
     let queue = [
-        ranked(pooled_job("pooled", 2 * GIB), Priority::URGENT, Tier::New),
-        ranked(job("small", GIB / 4), Priority::NORMAL, Tier::New),
+        ranked(pooled_job("pooled", GIB / 2), Priority::URGENT, Tier::New),
+        ranked(job("small", GIB / 2), Priority::NORMAL, Tier::New),
     ];
     let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(pass.admitted, ["pooled"]);
     let booked = HeldBy::Booked {
-        needed: GIB / 4,
-        left: 0,
+        needed: GIB / 2,
+        left: GIB / 2,
         whole_machine: false,
         at: None,
     };
@@ -1569,20 +1568,60 @@ fn jobs_beside(givers: Vec<Giver>, (running, max_jobs): (u32, Option<u32>)) -> L
     }
 }
 
-#[test]
-fn a_pooled_job_bid_displaces_nothing_and_says_so() {
-    let new = band(Priority::NORMAL, Tier::New);
-    let limits = jobs_beside(vec![command_giver("build", new, 4 * GIB)], (0, None));
-    let queue = [ranked(
-        pooled_job("pooled", 4 * GIB),
-        Priority::URGENT,
-        Tier::New,
-    )];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(pass.admitted, ["pooled"]);
+/// What holds back the only entry of `pass`, which displaced and claimed
+/// nothing.
+fn refused(pass: &Admission) -> &HeldBy {
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
     assert!(pass.claimants.is_empty(), "{:?}", pass.claimants);
-    assert_eq!(pass.displacing, ["pooled".into()].into());
+    pass.held.values().next().unwrap()
+}
+
+#[test]
+fn a_pooled_job_that_needs_running_work_s_memory_makes_no_bid() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = jobs_beside(vec![command_giver("build", new, 4 * GIB)], (0, None));
+    let bid = |memory| {
+        let queue = [ranked(
+            pooled_job("pooled", memory),
+            Priority::URGENT,
+            Tier::New,
+        )];
+        super::admit(&[], &queue, &limits, false)
+    };
+    let pass = bid(4 * GIB);
+    assert!(matches!(refused(&pass), HeldBy::Memory { .. }));
+    assert_eq!(bid(GIB).admitted, ["pooled"]);
+}
+
+#[test]
+fn a_refused_pooled_bid_takes_nothing_from_local_work() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = jobs_beside(vec![command_giver("build", new, 4 * GIB)], (0, None));
+    let queue = [
+        ranked(pooled_job("pooled", 4 * GIB), Priority::URGENT, Tier::New),
+        ranked(command("local", GIB), Priority::NORMAL, Tier::New),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["local"], "{:?}", pass.held);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+}
+
+#[test]
+fn two_pooled_bids_never_take_the_same_memory() {
+    let limits = Limits {
+        paced: false,
+        ..jobs_beside(Vec::new(), (0, None))
+    };
+    let queue = [pooled_job("first", GIB), pooled_job("second", GIB)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["first"]);
+    let held = HeldBy::Memory {
+        needed: GIB,
+        left: GIB,
+        whole_machine: false,
+    };
+    assert_eq!(pass.held.get("second"), Some(&held));
 }
 
 #[test]
@@ -1792,39 +1831,28 @@ fn a_won_job_its_machine_has_no_room_for_waits_there() {
 }
 
 #[test]
-fn a_pooled_job_bids_for_memory_only_its_win_frees() {
+fn only_a_local_job_waits_for_memory_its_claim_frees() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
         measured: free(2 * GIB),
         ..jobs_beside(vec![command_giver("build", new, 4 * GIB)], (0, None))
     };
-    let urgent = |entry| ranked(entry, Priority::URGENT, Tier::New);
-    let pass = super::admit(
-        &[],
-        &[urgent(pooled_job("pooled", 4 * GIB))],
-        &limits,
-        false,
-    );
-    assert_eq!(pass.admitted, ["pooled"]);
-    assert_eq!(pass.displacing, ["pooled".into()].into());
-    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
-    let pass = super::admit(&[], &[urgent(job("local", 4 * GIB))], &limits, false);
+    let admit = |entry| {
+        let queue = [ranked(entry, Priority::URGENT, Tier::New)];
+        super::admit(&[], &queue, &limits, false)
+    };
+    refused(&admit(pooled_job("pooled", 4 * GIB)));
+    let pass = admit(job("local", 4 * GIB));
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert!(!pass.displaced.is_empty(), "the claim displaces the build");
-    let held = Limits {
-        measured: capacity::Room::Held(unread()),
-        ..limits
-    };
-    let pass = super::admit(&[], &[urgent(pooled_job("pooled", 4 * GIB))], &held, false);
-    assert_eq!(pass.held.get("pooled"), Some(&unread()));
 }
 
 #[test]
-fn a_pooled_job_bid_on_an_idle_machine_says_it_displaces_idle_agents() {
+fn a_pooled_job_too_large_for_an_idle_machine_leaves_its_agents_asleep() {
     let low = band(Priority::LOW, Tier::New);
-    let limits = Limits {
+    let beside = |givers| Limits {
         measured: capacity::Room::Idle { beside: None },
-        givers: vec![Giver::new(Giving::Agent("idle".into()), low, 4 * GIB)],
+        givers,
         budget: Some(capacity::Budget {
             free: 2 * GIB,
             deficit: 0,
@@ -1838,9 +1866,11 @@ fn a_pooled_job_bid_on_an_idle_machine_says_it_displaces_idle_agents() {
         Priority::URGENT,
         Tier::New,
     )];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(pass.admitted, ["pooled"]);
-    assert_eq!(pass.displacing, ["pooled".into()].into());
+    let idle_agent = Giver::new(Giving::Agent("idle".into()), low, 4 * GIB);
+    let pass = super::admit(&[], &queue, &beside(vec![idle_agent]), false);
+    refused(&pass);
+    let pass = super::admit(&[], &queue, &beside(Vec::new()), false);
+    assert_eq!(pass.admitted, ["pooled"], "{:?}", pass.held);
 }
 
 #[test]
@@ -2273,6 +2303,33 @@ fn a_booking_counts_the_booked_build_at_its_whole_margin() {
 }
 
 #[test]
+fn a_pending_job_reserves_only_the_bytes_admission_counted() {
+    let mut offer = noisy_job("bid", 6 * GIB, 4 * GIB);
+    let Work::Job { cost } = offer.work else {
+        unreachable!()
+    };
+    offer.work = Work::PooledJob { cost };
+    let limits = Limits {
+        margin_pool: 3 * GIB,
+        ..dynamic(free(9 * GIB))
+    };
+    let pass = super::admit(&[], &[offer.clone()], &limits, false);
+    assert_eq!(
+        pass.pooled.get("bid"),
+        Some(&ClaimedWork::Job(capacity::JobCost::counted_at(8 * GIB)))
+    );
+
+    let idle = dynamic(capacity::Room::Idle {
+        beside: Some(7 * GIB),
+    });
+    let pass = super::admit(&[], &[offer], &idle, false);
+    assert_eq!(
+        pass.pooled.get("bid"),
+        Some(&ClaimedWork::Job(capacity::JobCost::counted_at(7 * GIB)))
+    );
+}
+
+#[test]
 fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
     let new = band(Priority::NORMAL, Tier::New);
     let noisy = |id| noisy_job(id, 6 * GIB, 4 * GIB);
@@ -2513,8 +2570,8 @@ fn a_pooled_job_bids_on_the_bytes_only_builds_may_claim() {
     )];
     let bid = |builds_only| super::admit(&[], &queue, &beside(builds_only), false);
 
-    assert_eq!(bid(0).displacing, ["pooled".into()].into());
+    refused(&bid(0));
     let pass = bid(3 * GIB);
     assert_eq!(pass.admitted, ["pooled"], "{:?}", pass.held);
-    assert!(pass.displacing.is_empty(), "{:?}", pass.displacing);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
 }

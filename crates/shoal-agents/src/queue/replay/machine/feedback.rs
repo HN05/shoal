@@ -277,8 +277,10 @@ impl Machine {
             pass.admission.held.insert(id.clone(), held);
         }
         for action in &decision.actions {
-            if let Action::Start(id) = action {
-                pass.admission.admitted.push(id.clone());
+            if let Action::Start(id) = action
+                && let Some(work) = self.work.iter().find(|work| work.arrival.id == *id)
+            {
+                work.admit_to(&mut pass.admission);
             }
         }
         pass

@@ -1,14 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, anyhow};
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_ids::{bid_ids::BidId, member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::pool::{BidOutcome, PoolEntry, PooledTask},
     placement::snapshot::Snapshot,
 };
-use shoal_schedule::placement::pool::{
-    Arbitration, Bid, WINDOW, arbitrate, arbitrate_job, takes_part,
-};
+use shoal_schedule::placement::pool::{Arbitration, WINDOW, arbitrate, arbitrate_job, takes_part};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,
@@ -20,67 +18,89 @@ use crate::{
     Hub, daemon::Daemon, follow_ups::FollowUps, log, packages::handovers,
     placement::placed_machines, time::UnixTime,
 };
-use waiting::{Waiting, waiting};
-use window::{Window, won_or_lost};
+use window::{Joining, Window, won_or_lost};
 
 /// Who had the hub grant a pooled task.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum GrantedBy {
-    Bid,
+    Bid(BidId),
     /// The user, who asked for it at once.
     User,
 }
 
+impl GrantedBy {
+    fn bid(&self) -> Option<&BidId> {
+        match self {
+            Self::Bid(bid) => Some(bid),
+            Self::User => None,
+        }
+    }
+}
+
 #[derive(Default)]
-pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
+pub(crate) struct Bids(Mutex<Open>);
+
+#[derive(Default)]
+struct Open {
+    windows: HashMap<SpaceId, Window>,
+    /// The bids their machines withdrew before they came, by the link that
+    /// may still bring them.
+    withdrawn: HashMap<(MemberId, u64), HashSet<BidId>>,
+}
+
+impl Open {
+    fn take_withdrawn(&mut self, machine: &MemberId, link: Option<u64>, bid: &BidId) -> bool {
+        let withdrawn = link.and_then(|link| self.withdrawn.get_mut(&(machine.clone(), link)));
+        withdrawn.is_some_and(|withdrawn| withdrawn.remove(bid))
+    }
+}
 
 impl Hub {
-    /// A bid waits at most [`WINDOW`] for its answer: past that, while the
-    /// window stays open, as for a warmer seed, its call answers pending and
-    /// the bid stays in the window.
-    /// The bid came on `link`, none for the hub's own.
+    /// The bid came on `link`, none for the hub's own. Its answer waits at
+    /// most until its task's window closes.
     pub(crate) async fn record_bid(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
-        revision: u64,
-        (bid, link): (Bid, Option<u64>),
+        joining: Joining,
     ) -> Result<BidOutcome> {
-        if let Some(settled) = self.settled_bid(&bid.machine, space).await? {
+        let machine = joining.bid.machine.clone();
+        if let Some(settled) = self.standing_bid(&machine, space).await? {
             return Ok(settled);
         }
-        let machine = bid.machine.clone();
-        let joined = self.join_window(space, revision, (bid, link)).await;
-        let Some((mut outcome, opened)) = joined else {
+        let Some((mut outcome, opened)) = self.join_window(space, joining).await else {
             return Ok(BidOutcome::Lost);
         };
-        let answer_by = Instant::now() + WINDOW;
-        let dropped = || anyhow!("the hub dropped the bid for space {space}");
-        while let Some(closes) = self.arbitrate_bids(daemon, space, opened.elapsed()).await? {
-            let wait = waiting(opened + closes, answer_by, Instant::now());
-            if let Ok(answered) = tokio::time::timeout_at(wait.until(), &mut outcome).await {
-                return answered.map_err(|_| dropped());
+        self.arbitrate_bids(daemon, space).await?;
+        let answered = match tokio::time::timeout_at(opened + WINDOW, &mut outcome).await {
+            Ok(answered) => answered,
+            Err(_) => {
+                self.arbitrate_bids(daemon, space).await?;
+                outcome.await
             }
-            if let Waiting::Pending(_) = wait {
-                return Ok(self.keep_pending(space, &machine, outcome).await);
+        };
+        match answered.map_err(|_| anyhow!("the hub dropped the bid for space {space}"))? {
+            won @ BidOutcome::Won { .. } => Ok(won),
+            // A call cut off between its grant and its answers leaves the
+            // grant's word to the pool's record.
+            BidOutcome::Lost => {
+                let settled = self.standing_bid(&machine, space).await?;
+                Ok(settled.unwrap_or(BidOutcome::Lost))
             }
         }
-        (outcome.await).map_err(|_| dropped())
     }
 
-    /// Withdraws the machine's kept bid where its bid ends before it joins
-    /// a window: its claim goes with a loss, so the kept bid must win
-    /// nothing after a `shoal resume`.
-    pub(super) async fn settled_bid(
+    /// How the bid `bid` of `machine` for `space` ended, withdrawing it where
+    /// it won nothing. It came on `link`, or may still come on it.
+    pub(crate) async fn record_withdrawal(
         &self,
-        machine: &MemberId,
+        (machine, link): (&MemberId, Option<u64>),
         space: &SpaceId,
-    ) -> Result<Option<BidOutcome>> {
+        bid: Option<&BidId>,
+    ) -> Result<BidOutcome> {
+        self.withdraw_bid((machine, link), space, bid).await;
         let settled = self.standing_bid(machine, space).await?;
-        if settled.is_some() {
-            self.withdraw_bid(machine, space).await;
-        }
-        Ok(settled)
+        Ok(settled.unwrap_or(BidOutcome::Lost))
     }
 
     async fn standing_bid(
@@ -96,31 +116,33 @@ impl Hub {
                 match decide::standing(entry.as_ref(), &machine) {
                     Standing::Open => Ok(None),
                     Standing::Lost => Ok(Some(BidOutcome::Lost)),
-                    Standing::Granted { revision } => {
-                        let task = records::claim_at(tx, &space, &machine, revision, now)?;
-                        Ok(Some(won_or_lost(task)))
+                    Standing::Granted { revision, bid } => {
+                        let granted = (&machine, bid.as_ref());
+                        let task = records::claim_at(tx, &space, granted, revision, now)?;
+                        Ok(Some(won_or_lost(task, bid)))
                     }
                 }
             })
             .await
     }
 
-    /// None where its link is no longer open.
-    pub(super) async fn join_window(
+    /// None where its link is no longer open or its machine withdrew it.
+    async fn join_window(
         &self,
         space: &SpaceId,
-        revision: u64,
-        (bid, link): (Bid, Option<u64>),
+        joining: Joining,
     ) -> Option<(oneshot::Receiver<BidOutcome>, Instant)> {
-        let mut windows = self.bids.0.lock().await;
+        let mut open = self.bids.0.lock().await;
         // Check under the lock: a link that ends leaves `links` before it
         // takes the lock to withdraw its bids, so a bid that joins here
         // goes with its link.
-        if !self.link_open(&bid.machine, link) {
+        let (machine, link) = (&joining.bid.machine, joining.link);
+        if !self.link_open(machine, link) || open.take_withdrawn(machine, link, &joining.id) {
             return None;
         }
-        let window = (windows.entry(space.clone())).or_insert_with(Window::opened_now);
-        Some((window.join(bid, revision, link), window.opened))
+        open.windows.retain(|_, window| !window.spent());
+        let window = (open.windows.entry(space.clone())).or_insert_with(Window::opened_now);
+        Some((window.join(joining), window.opened))
     }
 
     /// Whether `machine`'s bid that came on `link` may join a window: the
@@ -129,88 +151,71 @@ impl Hub {
         link.is_none_or(|link| self.links.token(machine) == Some(link))
     }
 
-    /// Take the bid of `machine` out of the window of `space`, as when the
-    /// machine gives its claim of the task back, so no later arbitration
-    /// grants it the task.
-    pub(super) async fn withdraw_bid(&self, machine: &MemberId, space: &SpaceId) {
-        let mut windows = self.bids.0.lock().await;
-        let emptied = (windows.get_mut(space)).is_some_and(|window| window.withdraw(machine));
-        if emptied {
-            windows.remove(space);
+    /// Take `bid` of `machine` out of the window of `space`, so no later
+    /// arbitration grants it the task. One that has yet to come on `link` is
+    /// refused as it comes.
+    pub(super) async fn withdraw_bid(
+        &self,
+        (machine, link): (&MemberId, Option<u64>),
+        space: &SpaceId,
+        bid: Option<&BidId>,
+    ) {
+        let Some(bid) = bid else {
+            return;
+        };
+        let mut open = self.bids.0.lock().await;
+        let left = (open.windows.get_mut(space)).is_some_and(|window| window.withdraw(bid));
+        if let Some(link) = link.filter(|_| !left) {
+            let withdrawn = open.withdrawn.entry((machine.clone(), link)).or_default();
+            withdrawn.insert(bid.clone());
         }
     }
 
-    /// Withdraw every kept bid of `machine` that came on `link`, which
-    /// ended. Its call went with the link, and its next look at the pool may
-    /// drop the claim, so such a bid must not count again once the machine
-    /// reconnects; a claim it keeps bids anew, on its new link.
+    /// Withdraw every bid of `machine` that came on `link`, which ended and
+    /// took their calls with it.
     pub(crate) async fn withdraw_link_bids(&self, machine: &MemberId, link: u64) {
-        let mut windows = self.bids.0.lock().await;
-        windows.retain(|_, window| !window.withdraw_link(machine, link));
+        let mut open = self.bids.0.lock().await;
+        for window in open.windows.values_mut() {
+            window.withdraw_link(machine, link);
+        }
+        open.withdrawn.remove(&(machine.clone(), link));
     }
 
-    /// Withdraw every bid this machine kept of its own as the hub, which
+    /// Withdraw every bid this machine made of its own as the hub, which
     /// came on no link, so none outlives the claim that made it once the
     /// hub's role ends.
     pub(super) async fn withdraw_own_bids(&self) {
-        let mut windows = self.bids.0.lock().await;
-        windows.retain(|_, window| !window.withdraw_where(|_, link| link.is_none()));
+        let mut open = self.bids.0.lock().await;
+        for window in open.windows.values_mut() {
+            window.withdraw_where(|_, link| link.is_none());
+        }
     }
 
-    /// The answer to the bid of `machine` for `space` whose call stops
-    /// waiting while the window stays open: its outcome where the window
-    /// answered it meanwhile, else pending, keeping the bid in the window.
-    async fn keep_pending(
-        &self,
-        space: &SpaceId,
-        machine: &MemberId,
-        mut outcome: oneshot::Receiver<BidOutcome>,
-    ) -> BidOutcome {
-        let mut windows = self.bids.0.lock().await;
-        if let Ok(answered) = outcome.try_recv() {
-            return answered;
-        }
-        if let Some(window) = windows.get_mut(space) {
-            window.unanswered(machine);
-        }
-        BidOutcome::Pending
-    }
-
-    /// Returns how long after it opened the window closes while it stays
-    /// open, none once it was answered.
-    async fn arbitrate_bids(
-        &self,
-        daemon: &dyn Daemon,
-        space: &SpaceId,
-        elapsed: std::time::Duration,
-    ) -> Result<Option<std::time::Duration>> {
-        let mut windows = self.bids.0.lock().await;
-        if !windows.contains_key(space) {
-            return Ok(None);
+    /// Grant the task of `space` where its bids decide it now, answering
+    /// them. Its window decides it at the latest once it closes.
+    async fn arbitrate_bids(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        let mut open = self.bids.0.lock().await;
+        let windows = &mut open.windows;
+        if (windows.get(space)).is_none_or(Window::is_empty) {
+            return Ok(());
         }
         let entry = self.pool_entry(space).await?;
         let Some(entry) = entry.filter(decide::takes_bids) else {
-            answer(windows.remove(space), None, None);
-            return Ok(None);
+            lose(windows.remove(space));
+            return Ok(());
         };
         let followed = self.followed_space(daemon, &entry).await?;
-        let Some(window) = windows.get_mut(space) else {
-            return Ok(None);
-        };
         let revision = entry.task.blocker_revision();
-        if reject_ineligible(window, revision, followed.as_ref()) {
-            windows.remove(space);
-            return Ok(None);
-        }
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
         let Some(window) = windows.get_mut(space) else {
-            return Ok(None);
+            return Ok(());
         };
-        if window.withdraw_where(|bid, _| !takes_part(&snapshot, bid)) {
-            windows.remove(space);
-            return Ok(None);
+        reject_ineligible(window, revision, followed.as_ref());
+        window.withdraw_where(|bid, _| !takes_part(&snapshot, bid));
+        if window.is_empty() {
+            return Ok(());
         }
-        let bids = window.bids();
+        let (bids, elapsed) = (window.bids(), window.opened.elapsed());
         let arbitration = match entry.task.job() {
             None => arbitrate(&snapshot, &bids, scarce, elapsed),
             Some(_) => {
@@ -219,18 +224,26 @@ impl Hub {
             }
         };
         let winner = match arbitration {
-            Arbitration::Wait { closes } => return Ok(Some(closes)),
-            Arbitration::Grant(winner) => winner,
+            Arbitration::Wait => return Ok(()),
+            Arbitration::Leave => None,
+            Arbitration::Grant(winner) => window.id_of(&winner).map(|bid| (winner, bid)),
         };
-        let task = (self.grant_pooled(space, (&winner, GrantedBy::Bid), revision)).await?;
+        let Some((winner, bid)) = winner else {
+            lose(windows.remove(space));
+            return Ok(());
+        };
+        let by = GrantedBy::Bid(bid.clone());
+        let task = self.grant_pooled(space, (&winner, by), revision).await?;
         if task.is_some() {
             log!(
                 "hub: granted the pooled task of space {space} to machine {winner} among {} bids",
                 bids.len()
             );
         }
-        answer(windows.remove(space), Some(&winner), task);
-        Ok(None)
+        if let Some(window) = windows.remove(space) {
+            window.answer(&bid, task);
+        }
+        Ok(())
     }
 
     async fn bid_snapshot(
@@ -283,7 +296,8 @@ impl Hub {
         let others = self.records.clone();
         let (granted, follow_ups) = (self.store)
             .write(move |tx| {
-                let Some(task) = records::claim_at(tx, &space, &machine, revision, now)? else {
+                let granted = (&machine, by.bid());
+                let Some(task) = records::claim_at(tx, &space, granted, revision, now)? else {
                     return Ok((None, FollowUps::default()));
                 };
                 if let Some((from, _)) = task.handover() {
@@ -294,7 +308,7 @@ impl Hub {
                 }
                 let task = match by {
                     GrantedBy::User => records::ask_at_once(tx, task)?,
-                    GrantedBy::Bid => task,
+                    GrantedBy::Bid(_) => task,
                 };
                 let task = super::assignees::carry(tx, others.links(), task)?;
                 Ok((Some(task), FollowUps::default()))
@@ -306,30 +320,24 @@ impl Hub {
     }
 
     pub(super) async fn lose_bids(&self, space: &SpaceId) {
-        let mut windows = self.bids.0.lock().await;
-        answer(windows.remove(space), None, None);
+        lose(self.bids.0.lock().await.windows.remove(space));
     }
 }
 
-fn answer(
-    window: Option<Window>,
-    winner: Option<&MemberId>,
-    task: Option<shoal_protocol::hub::pool::PooledTask>,
-) {
-    if let Some(window) = window {
-        window.answer(winner, task);
+fn lose(window: Option<Window>) {
+    if let Some(mut window) = window {
+        window.withdraw_where(|_, _| true);
     }
 }
 
 /// Lose each bid of `window` made under an older blocker `revision`, or
 /// from a machine that may not run its start by the space it follows, as
-/// `followed` says that space stands; whether no bid is left.
-fn reject_ineligible(window: &mut Window, revision: u64, followed: Option<&Followed>) -> bool {
+/// `followed` says that space stands.
+fn reject_ineligible(window: &mut Window, revision: u64, followed: Option<&Followed>) {
     window.withdraw_older(revision);
-    window.withdraw_where(|bid, _| !decide::runs_following(followed, &bid.machine))
+    window.withdraw_where(|bid, _| !decide::runs_following(followed, &bid.machine));
 }
 
 #[cfg(test)]
 mod tests;
-mod waiting;
-mod window;
+pub(crate) mod window;

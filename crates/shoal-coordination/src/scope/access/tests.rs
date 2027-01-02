@@ -83,6 +83,10 @@ impl Queue for Holding {
         Absent.running_builds()
     }
 
+    fn pool_bids(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::PoolBid>>> {
+        Absent.pool_bids()
+    }
+
     fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
         HashMap::new()
     }
@@ -140,6 +144,10 @@ impl Queue for Jobs {
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
         Absent.running_builds()
+    }
+
+    fn pool_bids(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::PoolBid>>> {
+        Absent.pool_bids()
     }
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {

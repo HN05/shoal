@@ -115,10 +115,10 @@ that knew a later revision and shows neither the job nor its claim.
 
 Offer jobs using the forge's label comparison and reported backend support.
 Only local [admission](../reference/ci.md#job-admission) knows available
-room. A [bid](hub.md#bids) reserves a slot and expected memory but displaces
-work only after winning. Prefer free room, then intermittent hosts to leave
-always-on capacity for lasting work. Local placement takes the first bid.
-Allow extra time for a [warmer seed](hub.md#waiting-for-a-warmer-seed).
+room. A [bid](hub.md#bids) reserves a job slot and expected memory for at most
+three seconds, and only where the job fits without displacing work. Prefer
+intermittent hosts to leave always-on capacity for lasting work. Local
+placement takes the first bid.
 
 Keep the grant visible while the forge lists the job. If the winner becomes
 unavailable or loses a permit before starting, remove its local entry before

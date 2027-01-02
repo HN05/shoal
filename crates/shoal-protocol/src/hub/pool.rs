@@ -5,6 +5,7 @@ use crate::{placement::snapshot::Request, priority::Priority};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
+    bid_ids::BidId,
     firing_ids::FiringId,
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
@@ -379,6 +380,10 @@ impl PoolEntry {
 pub struct Grant {
     pub machine: MemberId,
     pub at: UnixTime,
+    /// The machine's bid that won it; none where the user or the machine's
+    /// own report of the job gave it the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bid: Option<BidId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -418,11 +423,11 @@ pub enum BidOutcome {
     /// until it confirms.
     Won {
         task: Box<PooledTask>,
+        /// The bid the grant names, as [`Grant::bid`] does.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bid: Option<BidId>,
     },
     Lost,
-    /// The hub waits past the usual window for a machine whose seed is
-    /// warmer to bid, so the bidder keeps its claim and bids again.
-    Pending,
 }
 
 /// A message on the stream of the hub's pool: the pool changed, so a

@@ -10,6 +10,7 @@ use anyhow::Result;
 use super::{
     Grant,
     concurrency::{self, JobsOfBuilds},
+    pooled::ClaimedWork,
     slots::Slot,
     state::{AdmittedOneShot, Counting, OneShotWork},
     target::{Budget, BudgetRoom, Cost, Giver, Overrun},
@@ -150,8 +151,8 @@ pub enum Work {
     },
     /// Weighed as a heavy launch, holding a slot while the machine bids.
     Pooled,
-    /// Its bid takes only memory no running work holds, so it displaces nothing
-    /// until the hub grants it.
+    /// It bids only where the job fits in memory no running work holds, so its
+    /// win displaces nothing.
     PooledJob {
         cost: capacity::JobCost,
     },
@@ -345,9 +346,9 @@ pub struct Assumed {
 #[derive(Debug, Default)]
 pub struct Admission {
     pub admitted: Vec<QueueEntryId>,
+    pub pooled: HashMap<QueueEntryId, ClaimedWork>,
     pub displaced: Vec<Giver>,
     pub claimants: Vec<(QueueEntryId, Band)>,
-    pub displacing: HashSet<QueueEntryId>,
     pub won: Vec<QueueEntryId>,
     pub held: HashMap<QueueEntryId, HeldBy>,
     pub unadmittable: Vec<(QueueEntryId, Unadmittable)>,
@@ -370,7 +371,32 @@ impl Admission {
         if let Some(may_use) = fit.may_use {
             self.margin_given_way.insert(entry.id.clone(), may_use);
         }
-        self.admitted.push(entry.id.clone());
+        self.admit(entry);
+    }
+
+    fn admit(&mut self, entry: &Waiting) {
+        self.start(&entry.id, entry.work, entry.light);
+    }
+
+    /// Admits `work`, with what its bid reserves where the pool offers it.
+    pub(super) fn start(&mut self, id: &QueueEntryId, work: Work, light: bool) {
+        self.admitted.push(id.clone());
+        let claim = match work {
+            Work::Pooled if light => ClaimedWork::LightStart,
+            Work::Pooled => ClaimedWork::Start,
+            Work::PooledJob { cost } => {
+                // The pass has already pooled this margin. A pending bid
+                // reserves those bytes without pooling them a second time.
+                let memory = self.margin_given_way.get(id).copied().or(cost.memory());
+                ClaimedWork::Job(
+                    memory
+                        .map(capacity::JobCost::counted_at)
+                        .unwrap_or_default(),
+                )
+            }
+            _ => return,
+        };
+        self.pooled.insert(id.clone(), claim);
     }
 
     fn hold(&mut self, entry: &Waiting, held: Option<HeldBy>) {
@@ -539,14 +565,17 @@ impl<'a> AdmissionPass<'a> {
         let profile = memory.map(|memory| self.target.profile(entry, memory, claim.as_ref()));
         // A won job's claim holds its slot already.
         let takes_slot = slotted && !self.admission.won.contains(&entry.id);
-        let fit = (self.build_fit(entry, (discount, claim)))
-            .map_err(|held| (self.builds).held((whole, takes_slot, entry.band), *held))?;
+        let fit = self
+            .build_fit(entry, (discount, claim))
+            .map_err(|held| match entry.work {
+                // The pool keeps it for any machine, so no local work waits
+                // for its turn.
+                Work::PooledJob { .. } => held.unfit,
+                _ => (self.builds).held((whole, takes_slot, entry.band), *held),
+            })?;
         self.builds.passed(fit.pass);
         (self.rooms).start_build((memory, profile.as_ref()), slotted);
         self.jobs += u32::from(takes_slot);
-        if fit.displaces {
-            self.admission.displacing.insert(entry.id.clone());
-        }
         self.recovered &= !after_stop;
         self.admission.admit_build(entry, &fit);
         Ok(Weighed::Started)
@@ -570,7 +599,16 @@ impl<'a> AdmissionPass<'a> {
                 (expected, footprint, runs_for),
                 (discount, claim),
             ),
-            Work::Job { cost } | Work::PooledJob { cost } => {
+            Work::PooledJob { cost } => {
+                let jobs = Some((&self.limits.jobs, self.jobs));
+                bid_fit(
+                    (builds, target, rooms),
+                    jobs,
+                    (entry, cost),
+                    (discount, claim),
+                )
+            }
+            Work::Job { cost } => {
                 // A won job's claim counted it under the job limits.
                 let won = self.admission.won.contains(&entry.id);
                 let jobs = (!won).then_some((&self.limits.jobs, self.jobs));
@@ -592,7 +630,7 @@ impl<'a> AdmissionPass<'a> {
         if entry.light {
             match light_hold(&self.limits.room) {
                 Some(held) => self.admission.hold(entry, Some(held)),
-                None => self.admission.admitted.push(entry.id.clone()),
+                None => self.admission.admit(entry),
             }
             return;
         }
@@ -657,7 +695,7 @@ impl<'a> AdmissionPass<'a> {
         self.rooms.start_agent();
         // Each healthy interval restarts one stopped agent or one-shot run.
         self.recovered &= !entry.work.waits_for_recovery();
-        self.admission.admitted.push(entry.id.clone());
+        self.admission.admit(entry);
     }
 
     fn finish(mut self) -> Admission {
@@ -718,7 +756,6 @@ enum Weighed {
 #[derive(Debug, Clone, Copy, Default)]
 struct BuildFit {
     pass: Option<Pass>,
-    displaces: bool,
     may_use: Option<u64>,
 }
 
@@ -895,22 +932,39 @@ fn measured_fit(
     let profile = target.profile(entry, needed, claim.as_ref());
     claimed(target, entry, claim)?;
     (rooms.fits_command(expected, &profile)).map_err(|unfit| target.held_after_claim(unfit))?;
-    Ok(BuildFit {
-        pass,
-        displaces: false,
-        may_use,
-    })
+    Ok(BuildFit { pass, may_use })
 }
 
 /// A `won` job's claim counted it under `machine.max_jobs` and the CPU rule
-/// already, and it waited its turn as an offer, so only room holds it back. An
-/// offer's bid displaces nothing, so one that fits only by displacing waits for
-/// no memory that only its win frees.
+/// already, and it waited its turn as an offer, so only room holds it back.
 fn job_fits(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     jobs: Option<(&JobLimits, u32)>,
     (entry, cost): (&Waiting, capacity::JobCost),
     (discount, claim): (u64, Option<Cost>),
+) -> Result<BuildFit, Box<Held>> {
+    let fit = turn_fit((builds, rooms), jobs, (cost, discount))?;
+    claimed(target, entry, claim)?;
+    (rooms.fits_job(cost)).map_err(|unfit| target.held_after_claim(unfit))?;
+    Ok(fit)
+}
+
+fn bid_fit(
+    (builds, target, rooms): (&Builds, &mut Target, &Rooms),
+    jobs: Option<(&JobLimits, u32)>,
+    (entry, cost): (&Waiting, capacity::JobCost),
+    (discount, claim): (u64, Option<Cost>),
+) -> Result<BuildFit, Box<Held>> {
+    let fit = turn_fit((builds, rooms), jobs, (cost, discount))?;
+    rooms.fits_job(cost)?;
+    target.bid(entry, claim).map_err(Unfit::Held)?;
+    Ok(fit)
+}
+
+fn turn_fit(
+    (builds, rooms): (&Builds, &Rooms),
+    jobs: Option<(&JobLimits, u32)>,
+    (cost, discount): (capacity::JobCost, u64),
 ) -> Result<BuildFit, Box<Held>> {
     let build = Build {
         memory: cost.memory().map(|memory| memory + discount),
@@ -922,17 +976,7 @@ fn job_fits(
         job_fit(limits, running)?;
     }
     let may_use = outside_fit(rooms, job_footprint(&cost))?;
-    let displaces = claim_job(target, entry, claim)?;
-    let fits = match (entry.work, displaces) {
-        (Work::PooledJob { .. }, true) => rooms.fits_displacing_job_bid(),
-        _ => rooms.fits_job(cost),
-    };
-    fits.map_err(|unfit| target.held_after_claim(unfit))?;
-    Ok(BuildFit {
-        pass,
-        displaces,
-        may_use,
-    })
+    Ok(BuildFit { pass, may_use })
 }
 
 fn pooled_cost(cost: capacity::JobCost, pool: u64) -> capacity::JobCost {
@@ -966,15 +1010,6 @@ fn outside_held(unfit: Unfit) -> Held {
     Held {
         unfit,
         target: InTarget::Outside,
-    }
-}
-
-fn claim_job(target: &mut Target, entry: &Waiting, claim: Option<Cost>) -> Result<bool, Box<Held>> {
-    match entry.work {
-        Work::PooledJob { .. } => {
-            (target.bid(entry, claim)).map_err(|held| target.held_short(held))
-        }
-        _ => claimed(target, entry, claim).map(|()| false),
     }
 }
 
@@ -1066,25 +1101,25 @@ impl Target {
         }
     }
 
-    /// Takes only memory no running work holds, so the bid displaces nothing.
-    /// Returns whether the job's claim once won would displace running work.
-    fn bid(&mut self, entry: &Waiting, cost: Option<Cost>) -> Result<bool, HeldBy> {
+    /// Takes only memory no running work holds, or on an idle machine all that
+    /// is left, and nothing where neither holds the job.
+    fn bid(&mut self, entry: &Waiting, cost: Option<Cost>) -> Result<(), HeldBy> {
         let (cost, first) = (self.over_time(entry, cost), self.first_measured);
         let Some(budget) = self.budget.as_mut() else {
-            return Ok(false);
+            return Ok(());
         };
-        let runs_for = entry.work.runs_for();
-        let needed = budget.needs_beside(entry.band, cost.clone(), runs_for);
-        let displaces = budget
-            .claim_build_displaces((entry.band, cost.clone()), runs_for, first)
-            .map_err(|left| HeldBy::Memory {
+        if let Err(left) = budget.claim_build_free(cost.clone())
+            && !(first && budget.claim_all_free(entry.band))
+        {
+            let needed = budget.needs_beside(entry.band, cost, entry.work.runs_for());
+            return Err(HeldBy::Memory {
                 needed,
                 left,
                 whole_machine: false,
-            })?;
-        budget.claim_build_free(cost);
+            });
+        }
         self.first_measured = false;
-        Ok(displaces)
+        Ok(())
     }
 
     fn kept_free_for_builds(&self) -> Option<i128> {

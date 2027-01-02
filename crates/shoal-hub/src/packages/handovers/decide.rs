@@ -12,14 +12,28 @@ pub(crate) struct Standing {
 
 #[derive(Debug, Clone)]
 pub(crate) enum Event {
-    Placed { handover: Handover },
-    TakenOver { connected: bool },
+    Placed {
+        handover: Handover,
+    },
+    TakenOver {
+        connected: bool,
+    },
     Unanswered,
-    Released { handover: OperationId },
+    Released {
+        handover: OperationId,
+    },
     Back,
-    Continue { to: MemberId },
-    Continued { answered: bool },
-    Arrived { on: MemberId },
+    Continue {
+        to: MemberId,
+    },
+    Continued {
+        answered: bool,
+    },
+    /// The machine whose bid won the space has no room for it any more.
+    Refused,
+    Arrived {
+        on: MemberId,
+    },
     Retired,
     Returned,
     Revoked,
@@ -107,6 +121,10 @@ pub(crate) fn decide(
                 Step::Record(moved(space, standing, Claimed, to))
             }
             (Some(Continuing), false) => Step::Finish,
+            _ => Step::Unchanged,
+        },
+        Event::Refused => match state {
+            Some(Continuing) => Step::Record(moved(space, standing, Released, None)),
             _ => Step::Unchanged,
         },
         Event::Arrived { on } => match state {

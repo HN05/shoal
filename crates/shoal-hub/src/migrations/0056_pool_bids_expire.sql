@@ -1,0 +1,3 @@
+-- A bid holds room for three seconds, which one an earlier release made has
+-- had. The record edit expires it, so it holds none while the hub says how it
+-- ended, and drops whether the bid displaced running work.

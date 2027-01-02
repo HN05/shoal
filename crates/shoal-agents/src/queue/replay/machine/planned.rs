@@ -118,7 +118,7 @@ impl Machine {
         for (work, (id, outcome)) in builds.into_iter().zip(outcomes) {
             let held = match outcome {
                 Outcome::Starts => {
-                    pass.admission.admitted.push(id);
+                    work.admit_to(&mut pass.admission);
                     continue;
                 }
                 Outcome::Refused(held) => held,

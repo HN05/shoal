@@ -30,8 +30,10 @@ impl Coordination {
         let Location::Other(id) = location else {
             let here = self.listed_queue(daemon).await?;
             let running = daemon.queue().running_builds().await?;
+            let bids = daemon.queue().pool_bids().await?;
             return Ok(Queues {
                 running,
+                bids,
                 ..listing(here, None, Vec::new(), &[])
             });
         };
@@ -58,14 +60,26 @@ impl Coordination {
             build.elsewhere = true;
             build.repository = origin(machine, &build.repository_id, repositories);
         }
+        for bid in &mut queues.bids {
+            bid.elsewhere = true;
+            bid.repository = (bid.repository_id.as_ref())
+                .and_then(|repository| origin(machine, repository, repositories));
+        }
         Ok(queues)
     }
 
     pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let running = daemon.queue().running_builds().await?;
         let here = self.visible_queue(daemon).await?;
+        // Before the other machines answer, which may outlast the bid that
+        // holds an entry back.
+        let bids = daemon.queue().pool_bids().await?;
         let queues = listed(with_others(daemon, caller, here).await);
-        Ok(Queues { running, ..queues })
+        Ok(Queues {
+            running,
+            bids,
+            ..queues
+        })
     }
 
     /// This machine's entries that queue listings show.

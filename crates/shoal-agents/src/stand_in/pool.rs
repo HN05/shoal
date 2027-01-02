@@ -21,7 +21,6 @@ impl Pool for Recorded {
         &'a self,
         offer: &'a PooledOffer,
         claimed: ClaimedWork,
-        displaces: bool,
     ) -> BoxFuture<'a, Result<()>> {
         self.pool_claims.lock().unwrap().push(PoolClaim {
             space: offer.space.clone(),
@@ -30,7 +29,6 @@ impl Pool for Recorded {
             work: claimed,
             asked_at_once: false,
         });
-        (self.pool_bids.lock().unwrap()).insert(offer.space.clone(), displaces);
         Box::pin(async { Ok(()) })
     }
 }

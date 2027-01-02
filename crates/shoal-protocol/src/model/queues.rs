@@ -108,6 +108,9 @@ pub struct Queues {
     /// The commands, seed builds and CI jobs this machine runs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub running: Vec<RunningBuild>,
+    /// The bids for tasks of the hub's pool this machine holds room for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bids: Vec<PoolBid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreachable: Vec<UnreachableQueue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,6 +140,42 @@ pub struct RunningBuild {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
+}
+
+/// A machine's bid for a start or CI job of the hub's pool, whose room it
+/// reserves until the hub answers or the reservation ends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PoolBid {
+    pub machine: Machine,
+    /// Whether another machine bids, whose repository ID is that machine's
+    /// own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
+    pub kind: crate::state::QueueKind,
+    pub space_id: shoal_ids::space_ids::SpaceId,
+    pub number: shoal_ids::space_ids::SpaceNumber,
+    pub name: crate::space_names::SpaceName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<String>,
+    pub reserves: BidReservation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<shoal_ids::repository_ids::RepositoryId>,
+    /// For another machine's bid, its repository as every machine tells it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<RepositoryOrigin>,
+}
+
+/// What admission counts for a bid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BidReservation {
+    /// A CI job's slot and the memory it is expected to use.
+    Job {
+        memory: crate::byte_counts::ByteCount,
+    },
+    AgentSlot,
+    /// A light agent takes no slot.
+    LightAgent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -169,6 +208,7 @@ pub enum QueuePart {
     HubUnreachable(String),
     Pooled(PooledEntry),
     Running(RunningBuild),
+    Bid(PoolBid),
 }
 
 impl Queues {
@@ -182,6 +222,7 @@ impl Queues {
                 QueuePart::HubUnreachable(error) => queues.hub_unreachable = Some(error),
                 QueuePart::Pooled(space) => queues.pooled.push(space),
                 QueuePart::Running(build) => queues.running.push(build),
+                QueuePart::Bid(bid) => queues.bids.push(bid),
             }
         }
         queues
@@ -196,12 +237,14 @@ impl Queues {
             .map(QueuePart::HubUnreachable);
         let pooled = self.pooled.into_iter().map(QueuePart::Pooled);
         let running = self.running.into_iter().map(QueuePart::Running);
+        let bids = self.bids.into_iter().map(QueuePart::Bid);
         entries
             .chain(self.disk.into_iter().map(QueuePart::Disk))
             .chain(unreachable)
             .chain(hub)
             .chain(pooled)
             .chain(running)
+            .chain(bids)
             .collect()
     }
 

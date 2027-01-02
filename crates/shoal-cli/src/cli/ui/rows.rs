@@ -9,6 +9,7 @@ use super::Entries;
 
 mod found;
 mod machines;
+mod pool_bids;
 mod pooled;
 mod queue_groups;
 mod remote;
@@ -19,6 +20,7 @@ mod tree;
 pub use found::found_lines;
 pub(in crate::cli::ui) use found::judged_found_lines;
 pub use machines::Machines;
+pub use pool_bids::pool_bid_lines;
 use pooled::{pooled_cells, pooled_repository};
 pub use queue_groups::{group_queue, queue_lines};
 pub use remote::{judged_remote_rows, remote_rows};

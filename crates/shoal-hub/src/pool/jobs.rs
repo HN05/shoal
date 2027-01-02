@@ -105,17 +105,6 @@ impl Hub {
             .await
     }
 
-    pub(super) async fn unclaim_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
-        if self.is_hub(daemon) {
-            let own = self.own_member().await?;
-            return self.record_unclaim(&own, space).await;
-        }
-        let call = Call::Unclaim {
-            space: space.clone(),
-        };
-        super::delivered(self.through_hub(call).await?)
-    }
-
     pub async fn tell_job_stopped(&self, daemon: &dyn Daemon, bound: JobLowerBound) -> Result<()> {
         if self.is_hub(daemon) {
             return self.record_job_stopped(bound).await;
@@ -161,14 +150,6 @@ impl Hub {
         let now = UnixTime::now();
         (self.store)
             .write(move |tx| merge_report(tx, &sender, &report, now))
-            .await
-    }
-
-    pub(crate) async fn record_unclaim(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
-        self.withdraw_bid(machine, space).await;
-        let (machine, space) = (machine.clone(), space.clone());
-        (self.store)
-            .write(move |tx| unclaim(tx, &machine, &space))
             .await
     }
 }
@@ -378,7 +359,13 @@ fn add(
     };
     records::add(tx, &task.space, &key, pooled);
     if own {
-        super::records::claim_at(tx, &task.space, sender, task.blocker_revision(), now)?;
+        super::records::claim_at(
+            tx,
+            &task.space,
+            (sender, None),
+            task.blocker_revision(),
+            now,
+        )?;
     }
     Ok(())
 }

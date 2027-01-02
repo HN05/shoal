@@ -51,6 +51,21 @@ fn has_field(fields: &[(Value, Value)], name: &str) -> bool {
     (fields.iter()).any(|(key, _)| key.as_str() == Some(name))
 }
 
+/// The hub learns of an expired bid without an ID by its machine and space.
+pub(super) fn expire_bid(record: &mut Value) -> Result<()> {
+    let fields = claim_fields(record)?;
+    if has_field(fields, "bid") {
+        return Ok(());
+    }
+    fields.retain(|(key, _)| key.as_str() != Some("displaces"));
+    for (key, value) in fields.iter_mut() {
+        if key.as_str() == Some("step") && value.as_str() == Some("bidding") {
+            *value = Value::from("expired");
+        }
+    }
+    Ok(())
+}
+
 /// A call held before calls followed their spaces waits for its machine,
 /// or goes to it while delivering.
 pub(super) fn held_call_bound(record: &mut Value) -> Result<()> {

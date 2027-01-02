@@ -26,7 +26,9 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
-use shoal_protocol::model::{Located, QueueEntry, Repository, RunningBuild, Space, Workspace};
+use shoal_protocol::model::{
+    Located, PoolBid, QueueEntry, Repository, RunningBuild, Space, Workspace,
+};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::references::Mention;
 use shoal_protocol::reviews::ReviewId;
@@ -162,6 +164,10 @@ pub trait Queue: Send + Sync {
     fn job_entries(&self) -> Result<Vec<QueueEntry>>;
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>>;
+
+    /// This machine's bids that hold room now, which the hub need not
+    /// answer to list.
+    fn pool_bids(&self) -> BoxFuture<'_, Result<Vec<PoolBid>>>;
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId>;
 

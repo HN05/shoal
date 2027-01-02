@@ -571,6 +571,10 @@ impl shoal_hub::daemon::Queue for Manager {
         })
     }
 
+    fn admit_now(&self) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.agents.admit_now(self))
+    }
+
     fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.start_won(self, space))
     }

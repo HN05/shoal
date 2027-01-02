@@ -362,3 +362,17 @@ fn a_hand_over_keeps_its_task_in_the_pool_while_the_hub_carries_it_on() {
     assert!(!pools(&Step::Finish));
     assert!(pools(&Step::Unchanged));
 }
+
+#[test]
+fn a_space_its_winner_has_no_room_for_waits_for_another_machine() {
+    let continuing = standing(HandoverState::Continuing, Some("desk"));
+    let refused = decide(&plan(), recorded(Some(&continuing)), Event::Refused).unwrap();
+    let Step::Record(released) = refused else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(released.state, HandoverState::Released);
+    assert_eq!(released.handover.to, None);
+    let claimed = Some(standing(HandoverState::Claimed, Some("desk")));
+    let late = after(claimed, Event::Refused);
+    assert_eq!(late, Some(HandoverState::Claimed));
+}

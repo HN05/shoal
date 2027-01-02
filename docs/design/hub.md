@@ -1843,7 +1843,7 @@ A heavy start that rule 7 leaves to the hub waits unplaced in its pool even
 while some machine has room. Machines bid for it
 with the room they have as they bid, so it goes where it starts soonest,
 rather than where capacity reports up to 15 seconds old said it would. The
-bid window adds a few seconds, which is small next to setup. Any other start
+bid window adds at most two seconds, which is small next to setup. Any other start
 goes to its machine at once, and that machine's own [queue](queue.md) and
 admission decide when its agent starts. Placement never moves a space once a
 machine prepared it. Rebalancing running work is a [move](moves.md).
@@ -2060,77 +2060,68 @@ changed.
 
 #### Bids
 
-When a machine's admission picks a pooled task, the machine records a claim
-that holds the task's room, then bids for the task. A start's claim holds
-an agent's slot, and a job's holds a job's room. The claim records which it
-holds. The bid carries the machine's capacity as it bids, its
-[seed delay](#capacity-reports) for the task's repository, the longest of
-its warmed caches', and whether the
-machine starts the work in free room or only by displacing running work. The
-hub collects the bids for a task over a window of two seconds and grants the
-task to the best bidder.
+A bid says that its machine can take the work now. Admission bids for a
+pooled task only where the task fits beside the running work and every other
+reservation. It makes no bid that needs other work to pause, stop or sleep,
+however urgent the task, and an offer it refuses takes nothing from local
+work. The task waits in the pool until some machine has room.
 
-A start's bid names the revision of the blockers its machine checked. The
-machine saves that revision with the bid so a retry after a restart checks
-the same offer. The hub excludes stale bids from arbitration and checks
-the winning revision again in the transaction that grants the start.
-An existing grant stands even when the bidder retries after a lost reply.
+With the bid, the machine records a claim that holds what the task takes: an
+agent's slot for a heavy start, or a job slot and its expected memory for a
+CI job. The claim keeps the bytes admission counted after the machine cap,
+shared margins and any margin given up to outside memory. Two bids never
+hold the same room. The bid carries its own ID, the
+machine's capacity and its [seed delay](#capacity-reports) for the task's
+repository, the longest of its warmed caches'. A start's bid also names the
+revision of the blockers its machine checked. The hub excludes bids for older
+blockers and checks the revision again in the transaction that grants the
+start.
 
-A bidder that starts the work in free room goes ahead of one that must
-displace. That comes before every other preference, the lifetime stage's
-between `always_on` and `intermittent` machines included: displacing pauses
-or stops work that runs, while that stage only keeps room for lasting work
-that may come. Among bidders
-alike in that, `balanced` ranks them over the capacities and seed delays the
-bids carry, so a shorter seed delay goes first after the lifetime stage. A
-bidder holds a slot for the start, so it ranks as one that starts it now.
-Speed decides among machines that can start now, since a bid carries live
-capacity and no machine holds its claim back.
+**Decide in two seconds.** The window for a task opens with its first bid and
+closes two seconds later. No later bid, retry or report moves it. As it
+closes, the hub grants the task to the best bidder still eligible, and leaves
+the task in the pool where none is. Seeds, speed and other preferences only
+rank the bids that came: a machine that reports room or a warmer seed and
+makes no bid holds nothing up. `balanced` ranks the bidders over the
+capacities and seed delays their bids carry.
 
-The hub grants at once a bidder that is the only joined machine that fits
-the start, by last reports, or a bidder in free room that no machine yet to
-bid outranks, since no later bid could beat it. A bidder that must displace
-waits for the window to close while a machine that fits has yet to bid, since
-a later bid in free room beats it.
-
-A job's room is its runner's, which no capacity report carries, so the hub
-judges no machine that has yet to bid for a job. It grants a job at once only
-where one joined machine takes it, or once every machine that takes it has
-bid. Otherwise it grants the best bidder once the window closes. Under the
-`local` placement policy, the first bid for a job wins at once. The hub
-ranks a job's bidders among the connected machines that take the job, whose
+The hub grants a start before then to a bidder that is the only joined machine
+that fits it, by last reports, or that no machine yet to bid outranks. A job's
+room is its runner's, which no capacity report carries, so the hub grants a
+job early only where one joined machine takes it, or once every machine that
+takes it has bid. Under the `local` placement policy, the first bid for a job
+wins at once. The hub ranks a job's bidders among the connected machines whose
 runners poll for its labels.
 
-#### Waiting for a warmer seed
+**Hold room for three seconds.** The machine times each reservation itself,
+from the moment it holds the room, so a slow hub, a lost link or another bid
+cannot extend it. A loss frees the room at once, and a win turns the
+reservation into the granted work. With neither after three seconds, the
+claim expires: it holds no room, and admission wakes. A restart expires every
+bid of the run before it, since its time cannot be told.
 
-CI jobs and starts that create a worktree from a seed can wait for a
-better bid. Extend the window only for a compatible machine with room
-and a seed at least one step ahead of every bidder. Bound the wait by
-the shortest reported delay among bidders. Waiting longer would cost
-more than using the best available seed. Unknown delays cannot extend
-the window. [Queue replay](queue.md#pooled-work-across-machines) measures
-the trade-off.
+**Settle an unknown outcome apart from the room.** A lost reply can hide a
+grant, so an expired claim stays recorded and the machine makes no other bid
+for that task. It asks the hub how the bid ended, which also withdraws it, until
+the hub answers. A withdrawn bid wins nothing, even where the bid reaches the
+hub after its withdrawal. A bid leaves with the link it came on.
 
-A pending answer lets the call end while the bidder holds capacity and
-renews its bid on the next pass. Withdraw bids on link loss and reject
-late calls from that link. A reconnect needs a fresh bid. Stopping a
-pooled start releases the bidders' reservations.
-
-**Keep room for a possible grant.** A repeat bid returns an existing win.
-A lost reply, pending bid or claim from before restart can hide a grant.
-Even a new call that never left the machine permits release only if no
-earlier bid for that claim could still stand. Settle outstanding bids
-before taking fresh offers. Drop stale offers on a failed pool read so
-local work can proceed.
+A grant that comes after its claim expired passes admission again as the only
+way to start: it takes free room then, or goes back. The machine first
+records that it returns the task, since the hub may hear that late. From then
+on, it never starts the task under that grant. The hub puts the task back
+under its space and number. Grants, confirmations and returns name the bid,
+so a delayed word about one attempt neither ends nor starts another. A space
+handed over goes back to its hand-over, which offers it again.
 
 Only a won job raises seed priority. A [jobserver](queue.md#concurrency)
 reserves one job's room and grows locally after launch. Reserving the
 full estimate could strand work that can start now.
 
-Forced grants require `skip_queue` and a compatible connected machine.
-Check job scope on the caller and hub. A missing confirmation leaves
-the grant intact because the winner may already have recorded it.
-A runner that can no longer take a job returns it to the pool.
+Forced grants require `skip_queue` and a compatible connected machine, and
+may displace work. Check job scope on the caller and hub. A missing
+confirmation leaves the grant intact because the winner may already have
+recorded it. A runner that can no longer take a job returns it to the pool.
 
 #### Recording a grant
 

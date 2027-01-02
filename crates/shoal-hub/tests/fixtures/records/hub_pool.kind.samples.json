@@ -34,5 +34,20 @@
         "name": "repo"
       }
     }
+  },
+  {
+    "grant": {
+      "at": 1700000060,
+      "bid": "bid-3",
+      "machine": "laptop"
+    },
+    "number": 4,
+    "pooled_at": 1700000000,
+    "space_id": "space-3",
+    "task": {
+      "message": {
+        "name": "repo"
+      }
+    }
   }
 ]

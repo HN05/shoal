@@ -799,12 +799,10 @@ pub trait Elsewhere: Send + Sync {
 pub trait Pool: Send + Sync {
     fn pooled_offers(&self) -> BoxFuture<'_, Result<Vec<PooledOffer>>>;
 
-    /// `displaces` says this machine starts it only by displacing running work.
     fn hold_pooled<'a>(
         &'a self,
         offer: &'a PooledOffer,
         claimed: ClaimedWork,
-        displaces: bool,
     ) -> BoxFuture<'a, Result<()>>;
 }
 

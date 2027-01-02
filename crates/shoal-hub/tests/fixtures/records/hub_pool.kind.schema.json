@@ -1,9 +1,22 @@
 {
   "$defs": {
+    "BidId": {
+      "type": "string"
+    },
     "Granted": {
       "properties": {
         "at": {
           "$ref": "#/$defs/UnixTime"
+        },
+        "bid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BidId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "machine": {
           "$ref": "#/$defs/MemberId"

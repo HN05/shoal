@@ -4,6 +4,7 @@ use std::{
     time::Duration,
 };
 
+use shoal_ids::bid_ids::BidId;
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::pool::CarriedLogin;
@@ -22,7 +23,7 @@ use shoal_protocol::{
 use shoal_schedule::placement::{Balanced, Placer, fitting::Fits};
 
 use super::{
-    claims::{Step, Work},
+    claims::{Claimed, Step, Work},
     jobs::labels::Labels,
 };
 use crate::daemon::{ClaimedJob, PooledStart};
@@ -55,9 +56,10 @@ impl Grants {
 
 pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
     match (step, start) {
-        (Step::Bidding, _) | (Step::Claimed | Step::Recorded, Some(PooledStart::Queued)) => {
-            Settle::Keep
-        }
+        (Step::Bidding | Step::Expired, _)
+        | (Step::Claimed | Step::Recorded, Some(PooledStart::Queued)) => Settle::Keep,
+        // Kept while the hub's grant stands, which is given back again.
+        (Step::Returning, _) => Settle::Forget,
         (Step::Claimed, None | Some(PooledStart::Unqueued)) => Settle::Forget,
         (Step::Claimed, Some(PooledStart::Started))
         | (Step::Recorded, Some(PooledStart::Started | PooledStart::Unqueued)) => {
@@ -83,10 +85,13 @@ pub(super) enum SettleJob {
 pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool) -> SettleJob {
     match (step, job) {
         (_, ClaimedJob::Started) => SettleJob::Forget,
+        // A grant that stands is given back again as it is read.
+        (Step::Returning, _) if granted => SettleJob::Keep,
+        (Step::Returning, _) => SettleJob::Forget,
         // The bid or the grant settles it, as it queues the job.
-        (Step::Bidding, _) if !dark => SettleJob::Keep,
+        (Step::Bidding | Step::Expired, _) if !dark => SettleJob::Keep,
         (Step::Claimed, ClaimedJob::Gone) if granted && !dark => SettleJob::Keep,
-        (Step::Bidding, _) | (_, ClaimedJob::Gone) => SettleJob::Release,
+        (Step::Bidding | Step::Expired, _) | (_, ClaimedJob::Gone) => SettleJob::Release,
         (_, ClaimedJob::Held) => SettleJob::GiveBack,
         (Step::Queued, ClaimedJob::Waiting) => SettleJob::GiveBack,
         (_, ClaimedJob::Waiting) if dark => SettleJob::GiveBack,
@@ -97,7 +102,8 @@ pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool)
 /// Without a hub, nothing grants a bid, takes a CI job's claim back or
 /// continues a hand-over here.
 pub(super) fn forgotten_without_hub(step: Step, work: Work) -> bool {
-    step == Step::Bidding || matches!(work, Work::Job { .. } | Work::Handover)
+    matches!(step, Step::Bidding | Step::Expired | Step::Returning)
+        || matches!(work, Work::Job { .. } | Work::Handover)
 }
 
 /// What a machine does about its claim of a space handed over, whose
@@ -136,7 +142,9 @@ pub(super) fn settle_handover(
     (importing, arrival): (bool, Arrival),
 ) -> SettleHandover {
     match arrival {
-        _ if step == Step::Bidding || granted || importing => SettleHandover::Keep,
+        _ if matches!(step, Step::Bidding | Step::Expired) || granted || importing => {
+            SettleHandover::Keep
+        }
         Arrival::Preparing => SettleHandover::Keep,
         Arrival::Prepared => SettleHandover::Start,
         Arrival::Absent => SettleHandover::Forget,
@@ -226,13 +234,10 @@ pub(super) enum Record {
 /// stands.
 pub(super) fn record(step: Step, start: Option<PooledStart>) -> Record {
     match (step, start) {
-        (Step::Recorded, _) => Record::Recorded,
-        (Step::Bidding | Step::Claimed, None) => Record::Run,
-        (Step::Bidding | Step::Claimed, Some(PooledStart::Unqueued)) => Record::Again,
-        (Step::Bidding | Step::Claimed, Some(PooledStart::Queued | PooledStart::Started)) => {
-            Record::Recorded
-        }
-        (Step::Queued, _) => Record::Recorded,
+        (Step::Recorded | Step::Queued, _)
+        | (_, Some(PooledStart::Queued | PooledStart::Started)) => Record::Recorded,
+        (_, None) => Record::Run,
+        (_, Some(PooledStart::Unqueued)) => Record::Again,
     }
 }
 
@@ -269,62 +274,51 @@ pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -
     taking.count().try_into().unwrap_or(u32::MAX)
 }
 
-/// What a machine heard of its bid's call.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) enum Heard {
-    Won(Box<PooledTask>),
+    Won {
+        task: Box<PooledTask>,
+        bid: Option<BidId>,
+    },
     Lost,
-    /// The hub keeps the bid in its window, which stays open.
-    Pending,
-    /// The call never left the machine, so the hub never heard it.
+    /// The call never left this machine, so the hub has no such bid.
     Unsent,
-    /// The call went without an answer, so the hub may have kept the bid.
-    Unanswered,
+    /// No answer, so the hub may have granted the bid or still may.
+    Nothing,
 }
 
-/// What a machine does about its claim once it heard of its bid.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) enum AfterBid {
-    /// Record the start or job it won.
-    Record(Box<PooledTask>),
-    /// Drop the claim, freeing its room.
-    Drop,
-    /// Keep the claim, which bids again on the next look at the pool.
-    Keep,
+    /// It goes to the task, granted for `bid`.
+    Win {
+        task: Box<PooledTask>,
+        bid: Option<BidId>,
+    },
+    /// It is free, and so is the task's claim.
+    Lose,
+    /// It is free, while the claim waits for the hub's word.
+    Expire,
 }
 
-/// Whether, after the machine `heard` of its bid, the hub may keep that bid
-/// in its window, none where the call tells nothing of it.
-pub(super) fn keeps(heard: &Heard) -> Option<bool> {
+pub(super) fn after_bid(heard: Heard) -> AfterBid {
     match heard {
-        Heard::Pending | Heard::Unanswered => Some(true),
-        Heard::Won(_) | Heard::Lost => Some(false),
-        Heard::Unsent => None,
+        Heard::Won { task, bid } => AfterBid::Win { task, bid },
+        Heard::Lost | Heard::Unsent => AfterBid::Lose,
+        Heard::Nothing => AfterBid::Expire,
     }
 }
 
-/// What a machine does about its claim once it `heard` of its bid, where
-/// the hub `may_keep` an earlier bid of the claim in its window. A call that
-/// never left proves only that the hub never heard that call: a claim
-/// whose earlier bid it may keep holds its room until the hub answers, so
-/// no grant goes to room the machine released.
-pub(super) fn after_bid(heard: Heard, may_keep: bool) -> AfterBid {
-    match heard {
-        Heard::Won(task) => AfterBid::Record(task),
-        Heard::Lost => AfterBid::Drop,
-        Heard::Pending | Heard::Unanswered => AfterBid::Keep,
-        Heard::Unsent if may_keep => AfterBid::Keep,
-        Heard::Unsent => AfterBid::Drop,
-    }
+pub(super) fn records_win(kept: &Claimed, bid: Option<&BidId>) -> bool {
+    matches!(kept.step, Step::Claimed) && kept.bid.as_ref() == bid || kept.step == Step::Expired
 }
 
 /// How a machine's bid for a pooled task stands before it joins the bids'
 /// window, by the task's entry in the pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Standing {
     /// The hub granted the task to the bidder, which wins it again under
     /// the task's blocker `revision`.
-    Granted { revision: u64 },
+    Granted { revision: u64, bid: Option<BidId> },
     /// The task left the pool, another machine has it, or `shoal stop`
     /// keeps it from every claim.
     Lost,
@@ -341,6 +335,7 @@ pub(super) fn standing(entry: Option<&PoolEntry>, machine: &MemberId) -> Standin
     match &entry.grant {
         Some(grant) if &grant.machine == machine => Standing::Granted {
             revision: entry.task.blocker_revision(),
+            bid: grant.bid.clone(),
         },
         Some(_) => Standing::Lost,
         None if !takes_bids(entry) => Standing::Lost,

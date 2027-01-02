@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use shoal_protocol::hub::link::{Call, Reply};
 use tokio::sync::OwnedRwLockReadGuard;
 
-use crate::{Hub, daemon::Daemon, session::Calls, streams::Answering};
+use crate::{Hub, daemon::Daemon, pool::imports::Continued, session::Calls, streams::Answering};
 
 impl Hub {
     pub(crate) async fn answer_hub_call(&self, daemon: &dyn Daemon, call: Call) -> Result<Reply> {
@@ -66,8 +66,10 @@ impl Hub {
                 claimed,
             } => {
                 let continued = (from.as_str(), departure, claimed);
-                self.continue_here(daemon, &space, continued).await?;
-                Ok(Reply::Delivered)
+                Ok(match self.continue_here(daemon, &space, continued).await? {
+                    Continued::Here => Reply::Delivered,
+                    Continued::NoRoom => Reply::NoRoom,
+                })
             }
             Call::RecordGrants { start_job } => {
                 // Boxed: recording runs the start, which may come back here.

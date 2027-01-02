@@ -55,8 +55,8 @@ pub use queue::{
     in_workspace_containers,
 };
 pub use queues::{
-    DiskProblem, DiskStatus, MachineEntry, PooledEntry, QueuePart, QueueTarget, Queues,
-    RunningBuild, UnreachableQueue,
+    BidReservation, DiskProblem, DiskStatus, MachineEntry, PoolBid, PooledEntry, QueuePart,
+    QueueTarget, Queues, RunningBuild, UnreachableQueue,
 };
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{

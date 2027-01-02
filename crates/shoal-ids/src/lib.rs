@@ -2,6 +2,7 @@
 //! passed where another belongs does not compile.
 
 pub mod agent_session_ids;
+pub mod bid_ids;
 pub mod cache_claim_ids;
 pub mod checkpoint_numbers;
 pub mod delivery_ids;

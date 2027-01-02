@@ -31,6 +31,19 @@ reopening threshold. For memory, compare `needed` with `left` after
 higher-ranked claims. A booking time can be unknown while a running build
 has no duration estimate.
 
+### Pool bids
+
+**Pool bids** lists the work from the [hub's pool](network.md#placement) that
+this machine offered to take and reserves room for until the hub decides. Each
+row gives the space, the CI job or agent launch, the machine and what it
+reserves: a job slot with its memory, or an agent slot. Work that is held can
+wait for this room.
+
+A bid leaves the list when it loses, wins or reaches three seconds without an
+answer. A won job or launch then appears as work of the machine. The list
+needs no answer from the hub. Use `--machine m2` for another machine's bids.
+`--json` lists them in `bids`, each with its `reserves`.
+
 ## Start or cancel an entry
 
 Use the entry ID or its space selector. A space selects its agent first,
@@ -153,9 +166,9 @@ A heavy agent holds a slot while starting, running or awaiting reattachment.
 Saved recovery work can also hold one. Done spaces, last sessions and restores
 waiting for an update hold none.
 
-A machine reserves a slot for a pooled heavy launch from bid through setup.
-It releases the slot if it loses the bid or a dependency blocks the assigned
-launch. For a CI job, only a winning bid can displace running work.
+A machine reserves a slot for a pooled heavy launch from its
+[bid](#pool-bids) through setup. It releases the slot if it loses the bid, the
+hub does not answer in time or a dependency blocks the assigned launch.
 
 Light agents, including reviewers, skip heavy slots and the time between
 agent starts. They still wait for critical or missing readings and low disk.

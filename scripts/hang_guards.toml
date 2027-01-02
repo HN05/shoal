@@ -2,6 +2,7 @@
 # wait by a plain clock, as a file and the function, each with the reason.
 
 [kept]
+"crates/shoal-coordination/src/queues/tests.rs pool_bids" = "a stand-in whose bid ends on the paused clock of the test that sets its end"
 "crates/shoal-core/src/test_support/stalls.rs receive_within" = "the stall-aware guard itself, which waits only the responsive time left"
 "crates/shoal-core/src/test_support/stalls.rs wait_while" = "the stall-aware guard itself, which waits only the responsive time left"
 "crates/shoal-core/src/test_support/stalls.rs within" = "the stall-aware guard itself, which waits only the responsive time left"

@@ -21,7 +21,8 @@ use shoal_protocol::{
 use super::super::{Continuation, drops};
 use super::silence::{Listening, Moment};
 use crate::{
-    Hub, daemon::Daemon, kept_messages, log, members, packages::handovers::claims, time::UnixTime,
+    Hub, daemon::Daemon, kept_messages, log, members, packages::handovers::claims,
+    pool::imports::Continued, time::UnixTime,
 };
 use shoal_store::{State, Write};
 
@@ -194,7 +195,11 @@ impl Hub {
         };
         let continuing = (WENT_DARK, false);
         let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), continuing);
-        if let Err(error) = continued.await {
+        let continued = continued.await;
+        if matches!(continued, Ok(Continued::NoRoom)) {
+            return self.try_again(from, vec![id.clone()]).await;
+        }
+        if let Err(error) = continued {
             log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
             let failed = (from, &decision.machine);
             let message = (self.failed_message(id, failed, WENT_DARK, &error)).await;

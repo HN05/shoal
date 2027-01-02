@@ -11,7 +11,7 @@ use shoal_protocol::{
 
 use crate::daemon::Packages;
 
-pub(super) struct ContinuesNone;
+pub(super) struct Continues(pub Option<std::sync::Arc<std::sync::Mutex<Vec<SpaceId>>>>);
 
 /// Writes no package, so a send fails once it began.
 pub(super) struct Unchanged(pub &'static str);
@@ -66,7 +66,7 @@ impl Packages for Unchanged {
     }
 }
 
-impl Packages for ContinuesNone {
+impl Packages for Continues {
     fn package_state<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>> {
         Absent.package_state(space)
     }
@@ -108,11 +108,17 @@ impl Packages for ContinuesNone {
 
     fn continue_handed_over<'a>(
         &'a self,
-        _: &'a SpaceId,
+        id: &'a SpaceId,
         _: &'a str,
         _: (Departure, bool),
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("the stand-in daemon continues no spaces") })
+        Box::pin(async move {
+            let Some(continued) = &self.0 else {
+                bail!("the stand-in daemon continues no spaces")
+            };
+            continued.lock().unwrap().push(id.clone());
+            Ok(())
+        })
     }
 }
 

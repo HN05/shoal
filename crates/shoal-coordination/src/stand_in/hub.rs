@@ -215,7 +215,7 @@ impl Hub for Unreadable {
     }
 
     fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
-        Alone.repositories_view()
+        Box::pin(async { anyhow::bail!("the hub link is down") })
     }
 }
 

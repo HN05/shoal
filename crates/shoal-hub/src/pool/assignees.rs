@@ -1,6 +1,6 @@
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_ids::{bid_ids::BidId, member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::{CarriedLogin, PooledTask};
 use shoal_store::Write;
 
@@ -74,10 +74,14 @@ pub(super) fn carry(
 pub(super) fn confirm(
     tx: &Write<'_>,
     links: &dyn LinkRecords,
-    (space, machine): (&SpaceId, &MemberId),
+    (space, (machine, bid)): (&SpaceId, (&MemberId, Option<&BidId>)),
     recorded: bool,
 ) -> Result<Option<LeftPool>> {
-    let entry = records::entry_of(&tx.state(), space);
+    let state = tx.state();
+    if records::pooled(&state, space) && !records::grants_to(&state, space, (machine, bid)) {
+        return Ok(None);
+    }
+    let entry = records::entry_of(&state, space);
     if !records::confirm(tx, space, machine, recorded)? {
         return Ok(None);
     }

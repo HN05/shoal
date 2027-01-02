@@ -20,8 +20,10 @@ pub(super) async fn list(
     let rows = queued_agents::rows(ctx, &queues.entries, &queues.pooled, true).await?;
     let lines = ui::queue_lines(&queues, rows);
     let running = running_lines(ctx, &queues).await?;
+    let palette = crate::cli::output::Palette::stdout(ctx.json);
+    let bids = ui::pool_bid_lines(&queues.bids, palette);
     ctx.show_listing(machine.as_ref(), queues, |queues| {
-        for line in running {
+        for line in running.into_iter().chain(bids) {
             outln!("{line}");
         }
         if queues.entries.is_empty() && queues.pooled.is_empty() {

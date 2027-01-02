@@ -1,11 +1,16 @@
 use shoal_protocol::test_support::pooled_task;
 
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{bid_ids::BidId, space_ids::SpaceId};
 
 use super::{
-    Claimed, Step, Work, all, bid, bidding, claim, forget, forget_without_hub, grant, recording,
-    set, start_unsettled, step_of, win_handover,
+    Claimed, Step, Taken, Work, all, bid, bidding, claim, claimed, expire, expired, forget,
+    forget_without_hub, grant, lose, readmit, recording, set, start_unsettled, step_of, win,
+    win_handover,
 };
+
+fn id(id: &str) -> BidId {
+    id.to_owned().into()
+}
 
 pub(super) fn claims() -> Vec<Claimed> {
     let claimed = |at: usize, step, repository: Option<&str>| Claimed {
@@ -17,22 +22,25 @@ pub(super) fn claims() -> Vec<Claimed> {
         },
         repository: repository.map(|id| id.to_owned().into()),
         blocker_revision: 0,
-        displaces: false,
+        bid: None,
         asked_at_once: false,
     };
     let job_bid = Claimed {
         work: Work::Job {
             memory: Some(1 << 30),
         },
-        displaces: true,
-        ..claimed(4, Step::Bidding, Some("repo"))
+        bid: Some(id("bid-10")),
+        ..claimed(10, Step::Bidding, Some("repo"))
     };
     vec![
-        claimed(0, Step::Bidding, Some("repo")),
+        claimed(0, Step::Expired, Some("repo")),
         claimed(1, Step::Claimed, None),
         claimed(2, Step::Recorded, None),
         claimed(3, Step::Queued, None),
-        job_bid,
+        Claimed {
+            work: job_bid.work,
+            ..claimed(4, Step::Expired, Some("repo"))
+        },
         Claimed {
             work: Work::LightStart,
             ..claimed(5, Step::Claimed, Some("repo"))
@@ -45,6 +53,12 @@ pub(super) fn claims() -> Vec<Claimed> {
             asked_at_once: true,
             ..claimed(7, Step::Claimed, Some("repo"))
         },
+        Claimed {
+            bid: Some(id("bid-8")),
+            ..claimed(8, Step::Expired, Some("repo"))
+        },
+        claimed(9, Step::Returning, None),
+        job_bid,
     ]
 }
 
@@ -92,14 +106,20 @@ fn a_bid_holds_its_claim_until_the_hub_grants_it() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let space = pooled_task("pooled", 7, "laptop", (None, 10)).space;
-    bid(&tx, (&space, None), 3, Work::Start, true);
+    bid(&tx, (&space, None), 3, Work::Start, id("first"));
     let bids = bidding(&tx.state());
     let bids: Vec<_> = (bids.iter())
-        .map(|claimed| (&claimed.space, claimed.blocker_revision, claimed.displaces))
+        .map(|claimed| {
+            (
+                &claimed.space,
+                claimed.blocker_revision,
+                claimed.bid.clone(),
+            )
+        })
         .collect();
-    assert_eq!(bids, [(&space, 3, true)]);
+    assert_eq!(bids, [(&space, 3, Some(id("first")))]);
     claim(&tx, &space, Work::Start);
-    bid(&tx, (&space, None), 0, Work::Start, false);
+    bid(&tx, (&space, None), 0, Work::Start, id("second"));
     assert_eq!(step_of(&tx.state(), &space), Some(Step::Claimed));
     assert!(bidding(&tx.state()).is_empty());
 }
@@ -116,7 +136,7 @@ fn a_machine_in_no_hub_forgets_its_bids_and_job_claims() {
     ]
     .map(|(space, work)| {
         let space = pooled_task(space, 7, "laptop", (None, 10)).space;
-        bid(&tx, (&space, None), 0, work, false);
+        bid(&tx, (&space, None), 0, work, id("bid"));
         space
     });
     set(&tx, &claimed, Step::Claimed);
@@ -136,7 +156,7 @@ fn a_job_claim_keeps_what_it_holds_room_for_through_its_steps() {
     let work = Work::Job {
         memory: Some(1 << 30),
     };
-    bid(&tx, (&space, None), 0, work, false);
+    bid(&tx, (&space, None), 0, work, id("bid"));
     set(&tx, &space, Step::Recorded);
     assert_eq!(
         (all(&tx.state()).iter())
@@ -151,8 +171,9 @@ fn a_light_start_s_bid_stays_light_through_its_grant() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let task = pooled_task("light", 7, "laptop", (None, 10));
-    bid(&tx, (&task.space, None), 0, Work::LightStart, false);
-    assert_eq!(grant(&tx, &task), Step::Claimed);
+    bid(&tx, (&task.space, None), 0, Work::LightStart, id("bid"));
+    let taken = grant(&tx, &task, Some(&id("bid")), &[id("bid")].into());
+    assert_eq!(taken, Taken::Held(Step::Claimed));
     let works: Vec<Work> = (all(&tx.state()).iter())
         .map(|claimed| claimed.work)
         .collect();
@@ -164,7 +185,12 @@ fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let start = pooled_task("start", 7, "laptop", (None, 10));
-    assert_eq!(grant(&tx, &start), Step::Claimed, "a claim it lacked");
+    let claimed = Taken::Held(Step::Claimed);
+    assert_eq!(
+        grant(&tx, &start, None, &Default::default()),
+        claimed,
+        "a claim it lacked"
+    );
     let mut job = pooled_task("job", 8, "laptop", (None, 10));
     job.work = shoal_protocol::hub::pool::PooledWork::CiJob {
         job: Box::new(
@@ -178,15 +204,19 @@ fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
     let bid_for = Work::Job {
         memory: Some(1 << 30),
     };
-    bid(&tx, (&job.space, None), 0, bid_for, false);
-    assert_eq!(grant(&tx, &job), Step::Claimed, "the bid it won");
+    bid(&tx, (&job.space, None), 0, bid_for, id("bid"));
+    assert_eq!(
+        grant(&tx, &job, Some(&id("bid")), &[id("bid")].into()),
+        claimed,
+        "the bid it won"
+    );
     let cut_off = pooled_task("cut-off", 9, "laptop", (None, 10)).space;
     claim(&tx, &cut_off, Work::Start);
     let cut_off_job = shoal_protocol::hub::pool::PooledTask {
         space: cut_off.clone(),
         ..job.clone()
     };
-    assert_eq!(grant(&tx, &cut_off_job), Step::Claimed);
+    assert_eq!(grant(&tx, &cut_off_job, None, &Default::default()), claimed);
     let mut works: Vec<_> = (all(&tx.state()).into_iter())
         .map(|claimed| (claimed.space.to_string(), claimed.work))
         .collect();
@@ -213,10 +243,13 @@ fn a_grant_the_user_asked_for_marks_the_claim_of_a_bid_or_a_new_one() {
     let mut unbid = asked.clone();
     unbid.space = SpaceId::from("unbid".to_owned());
     let won = pooled_task("won", 8, "laptop", (None, 10));
-    bid(&tx, (&asked.space, None), 0, Work::Start, false);
-    bid(&tx, (&won.space, None), 0, Work::Start, false);
+    bid(&tx, (&asked.space, None), 0, Work::Start, id("second"));
+    bid(&tx, (&won.space, None), 0, Work::Start, id("second"));
     for task in [&asked, &unbid, &won] {
-        assert_eq!(grant(&tx, task), Step::Claimed);
+        assert_eq!(
+            grant(&tx, task, None, &Default::default()),
+            Taken::Held(Step::Claimed)
+        );
     }
     let asked: std::collections::BTreeSet<_> = (all(&tx.state()).into_iter())
         .filter(|claimed| claimed.asked_at_once)
@@ -233,13 +266,134 @@ fn a_hand_over_s_import_records_its_bid_won() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let space = pooled_task("handed", 7, "laptop", (None, 10)).space;
-    bid(&tx, (&space, None), 0, Work::Start, false);
-    win_handover(&tx, &space);
+    bid(&tx, (&space, None), 0, Work::Start, id("second"));
+    assert_eq!(
+        win_handover(&tx, &space, false, &[id("second")].into()),
+        None
+    );
     let claimed: Vec<_> = (all(&tx.state()).iter())
         .map(|claimed| (claimed.step, claimed.work))
         .collect();
     assert_eq!(claimed, [(Step::Claimed, Work::Handover)]);
     let unbid = pooled_task("unbid", 8, "laptop", (None, 10)).space;
-    win_handover(&tx, &unbid);
+    assert_eq!(
+        win_handover(&tx, &unbid, false, &[id("second")].into()),
+        None
+    );
     assert_eq!(step_of(&tx.state(), &unbid), None);
+}
+
+#[test]
+fn an_expired_bid_holds_no_room_and_wins_only_through_admission() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = pooled_task("pooled", 7, "laptop", (None, 10));
+    let space = &task.space;
+    let (won, other) = (id("won"), id("other"));
+    bid(&tx, (space, None), 0, Work::Start, won.clone());
+    assert!(!expire(&tx, space, Some(&other)), "another attempt's hold");
+    assert!(expire(&tx, space, Some(&won)));
+    assert!(!expire(&tx, space, Some(&won)), "it holds none any more");
+    assert!(bidding(&tx.state()).is_empty());
+    assert_eq!(expired(&tx.state()).len(), 1);
+
+    assert_eq!(
+        win(&tx, (&task, &won), Some(&won), &[won.clone()].into()),
+        Some(Taken::Late)
+    );
+    assert_eq!(step_of(&tx.state(), space), Some(Step::Expired));
+    readmit(&tx, &task, Work::LightStart);
+    let admitted = claimed(&tx.state(), space).unwrap();
+    assert_eq!(admitted.step, Step::Claimed);
+    assert_eq!(admitted.work, Work::LightStart);
+    let again = grant(&tx, &task, Some(&won), &[won.clone()].into());
+    assert_eq!(again, Taken::Held(Step::Claimed), "it holds its room once");
+}
+
+#[test]
+fn a_timely_win_takes_over_its_bid_s_room_once() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = pooled_task("pooled", 7, "laptop", (None, 10));
+    let won = id("won");
+    bid(&tx, (&task.space, None), 0, Work::Start, won.clone());
+    let held = Some(Taken::Held(Step::Claimed));
+    assert_eq!(
+        win(&tx, (&task, &won), Some(&won), &[won.clone()].into()),
+        held
+    );
+    assert!(
+        !expire(&tx, &task.space, Some(&won)),
+        "a grant never expires"
+    );
+    lose(&tx, &task.space, Some(&won));
+    assert_eq!(
+        win(&tx, (&task, &won), Some(&won), &[won.clone()].into()),
+        held,
+        "a repeated answer"
+    );
+    assert_eq!(all(&tx.state()).len(), 1);
+}
+
+#[test]
+fn a_delayed_answer_leaves_a_newer_attempt_s_claim() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = pooled_task("pooled", 7, "laptop", (None, 10));
+    let (older, newer) = (id("older"), id("newer"));
+    bid(&tx, (&task.space, None), 0, Work::Start, newer.clone());
+    let kept = claimed(&tx.state(), &task.space);
+    lose(&tx, &task.space, Some(&older));
+    assert!(!expire(&tx, &task.space, Some(&older)));
+    assert_eq!(
+        win(&tx, (&task, &older), Some(&older), &Default::default()),
+        None
+    );
+    assert_eq!(claimed(&tx.state(), &task.space), kept);
+    lose(&tx, &task.space, Some(&newer));
+    assert_eq!(claimed(&tx.state(), &task.space), None);
+}
+
+#[test]
+fn a_bid_s_grant_without_its_claim_is_late() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = pooled_task("pooled", 7, "laptop", (None, 10));
+    assert_eq!(
+        grant(&tx, &task, Some(&id("gone")), &Default::default()),
+        Taken::Late
+    );
+    assert_eq!(step_of(&tx.state(), &task.space), Some(Step::Expired));
+}
+
+#[test]
+fn a_hand_over_won_after_its_room_went_imports_only_what_arrived() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let space = pooled_task("handed", 7, "laptop", (None, 10)).space;
+    bid(&tx, (&space, None), 0, Work::Handover, id("bid"));
+    expire(&tx, &space, Some(&id("bid")));
+    let kept = win_handover(&tx, &space, false, &Default::default());
+    assert_eq!(kept.map(|kept| kept.step), Some(Step::Expired));
+    assert_eq!(step_of(&tx.state(), &space), Some(Step::Expired));
+    assert_eq!(win_handover(&tx, &space, true, &Default::default()), None);
+    assert_eq!(step_of(&tx.state(), &space), Some(Step::Claimed));
+}
+
+#[test]
+fn a_grant_given_back_starts_nothing_here_until_another_replaces_it() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let task = pooled_task("pooled", 7, "laptop", (None, 10));
+    let (returned, newer) = (id("returned"), id("newer"));
+    bid(&tx, (&task.space, None), 0, Work::Start, returned.clone());
+    set(&tx, &task.space, Step::Returning);
+    assert_eq!(
+        grant(&tx, &task, Some(&returned), &Default::default()),
+        Taken::Returning
+    );
+    readmit(&tx, &task, Work::Start);
+    assert_eq!(step_of(&tx.state(), &task.space), Some(Step::Returning));
+    let held = Taken::Held(Step::Claimed);
+    assert_eq!(grant(&tx, &task, Some(&newer), &Default::default()), held);
 }

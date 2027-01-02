@@ -26,6 +26,7 @@ use crate::capacity::{self, Activity, Footprint, HostSample, JobCost, MachineCap
 use crate::config::{self, overload::Load};
 use crate::queue::givers::SHOWS_SIZE;
 use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
+use crate::queue::pooled::ClaimedWork;
 use crate::queue::state::PredictedRun;
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
 use crate::queue::timeline::{self, Timeline};
@@ -36,7 +37,7 @@ use command_outlook::CommandOutlook;
 use feedback::Learned;
 use followed::Followed;
 use pool::Claim;
-pub(super) use pool::{Bidding, PooledEvent};
+pub(super) use pool::PooledEvent;
 use reacting::{Leaving, TokensDue};
 
 mod claims;
@@ -404,17 +405,19 @@ impl Work {
     /// An offer holds nothing. A won job's memory is the target set's to make
     /// room for.
     fn claimed(&self, claim: Claim) -> Option<Activity> {
-        let job = self.arrival.kind == WaitKind::Job;
-        Some(match (claim, job) {
-            (Claim::Offered { .. }, _) => return None,
-            (Claim::Bidding { .. }, true) => Activity::Job {
+        Some(match claim {
+            Claim::Offered { .. } => return None,
+            Claim::Bidding {
+                held: ClaimedWork::Job(cost),
+                ..
+            } => Activity::Job {
                 age: Duration::ZERO,
-                cost: self.job_cost(),
+                cost,
                 memory: None,
                 outlasting: None,
             },
-            (Claim::Won, true) => Activity::GrantedJob,
-            (Claim::Bidding { .. } | Claim::Won, false) => Activity::Pooled,
+            Claim::Won if self.arrival.kind == WaitKind::Job => Activity::GrantedJob,
+            Claim::Bidding { .. } | Claim::Won => Activity::Pooled,
         })
     }
 
@@ -1141,17 +1144,15 @@ impl Machine {
     fn apply(&mut self, pass: Pass) {
         let Admission {
             admitted,
+            pooled,
             displaced,
             claimants,
-            displacing,
             margin_given_way,
             ..
         } = pass.admission;
         for id in &admitted {
             match self.find(id).and_then(|work| work.claim) {
-                Some(Claim::Offered { scarcity }) => {
-                    self.bid(id, scarcity, displacing.contains(id))
-                }
+                Some(Claim::Offered { scarcity }) => self.bid(id, scarcity, pooled[id]),
                 _ => self.start(id, margin_given_way.get(id).copied()),
             }
         }

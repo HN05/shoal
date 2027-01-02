@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use shoal_ids::{
+    bid_ids::BidId,
     member_ids::MemberId,
-    repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::{
@@ -13,26 +13,25 @@ use shoal_protocol::{
         Member,
         directory::{Directory, Listed},
         link::{Call, Reply},
-        pool::{BidOutcome, PoolEntry, PooledTask},
+        pool::{PoolEntry, PooledTask},
         routing::{Told, Vouched},
     },
-    placement::snapshot::{Capacity, SeedDelay},
     protocol::Operation,
     space_names::SpaceSelector,
 };
-use shoal_schedule::placement::pool::Bid;
 use shoal_store::State;
 
 use crate::{Hub, daemon::Daemon, log, routing::Routed, time::UnixTime};
 
 mod assignees;
+pub(crate) mod bidding;
 pub(crate) mod bids;
 pub(crate) mod claims;
 mod commands;
 mod decide;
+pub(crate) mod holds;
 pub(crate) mod imports;
 mod jobs;
-pub(crate) mod maybe_kept;
 pub(crate) mod offers;
 mod records;
 mod starting;
@@ -43,7 +42,8 @@ pub(crate) use jobs::bounds::JobBoundKind;
 pub(crate) use jobs::labels::RunnerLabels;
 pub(crate) use jobs::records::{GoneJobKind, PooledJobKind};
 pub(crate) use records::{
-    PoolKind, ReceiptKind, drop_handover, forget, granted_spaces, keep_handover, numbers, pooled,
+    PoolKind, ReceiptKind, drop_handover, forget, granted_spaces, keep_handover, numbers,
+    offer_handover_again, pooled,
 };
 
 /// A recording run again replaces a space a crash cut off before its launch
@@ -123,78 +123,37 @@ impl Hub {
         }
     }
 
-    /// The caller holds the
-    /// queue's gate, so the next admission counts the room.
-    pub async fn hold_pooled(
-        &self,
-        (space, repository): (&SpaceId, Option<RepositoryId>),
-        blocker_revision: u64,
-        work: claims::Work,
-        displaces: bool,
-    ) -> Result<()> {
-        let space = space.clone();
-        (self.store)
-            .write(move |tx| {
-                claims::bid(
-                    tx,
-                    (&space, repository.as_ref()),
-                    blocker_revision,
-                    work,
-                    displaces,
-                );
-                Ok(())
-            })
-            .await?;
-        self.offered.wake.notify_one();
-        Ok(())
-    }
-
-    async fn bid(
-        &self,
-        daemon: &dyn Daemon,
-        claimed: &claims::Claimed,
-        (capacity, seed_delay): (Capacity, Option<SeedDelay>),
-    ) -> Result<BidOutcome> {
-        let space = &claimed.space;
-        let blocker_revision = claimed.blocker_revision;
-        let displaces = claimed.displaces;
-        if self.is_hub(daemon) {
-            let bid = Bid {
-                machine: self.own_member().await?,
-                capacity,
-                displaces,
-                seed_delay,
-            };
-            return self
-                .record_bid(daemon, space, blocker_revision, (bid, None))
-                .await;
-        }
-        let call = Call::Bid {
-            blocker_revision,
-            space: space.clone(),
-            capacity,
-            seed_delay,
-            displaces,
-        };
-        match self.through_hub(call).await? {
-            Reply::Bid(outcome) => Ok(outcome),
-            reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
-        }
-    }
-
     async fn confirm_task(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         recorded: bool,
     ) -> Result<()> {
+        let bid = claims::bid_of(&self.store.state(), space);
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return self.record_confirmed(daemon, &own, space, recorded).await;
+            let granted = (&own, bid.as_ref());
+            return (self.record_confirmed(daemon, granted, space, recorded)).await;
         }
         let call = Call::Confirm {
             space: space.clone(),
+            bid,
             recorded,
+        };
+        delivered(self.through_hub(call).await?)
+    }
+
+    /// Give the grant of `space` that this machine's claim names back to the
+    /// pool.
+    async fn unclaim(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        let bid = claims::bid_of(&self.store.state(), space);
+        if self.is_hub(daemon) {
+            let own = self.own_member().await?;
+            return (self.record_return((&own, None), space, bid.as_ref())).await;
+        }
+        let call = Call::Unclaim {
+            space: space.clone(),
+            bid,
         };
         delivered(self.through_hub(call).await?)
     }
@@ -261,17 +220,38 @@ impl Hub {
     pub(crate) async fn record_confirmed(
         &self,
         daemon: &dyn Daemon,
-        machine: &MemberId,
+        (machine, bid): (&MemberId, Option<&BidId>),
         space: &SpaceId,
         recorded: bool,
     ) -> Result<()> {
-        let (machine, space) = (machine.clone(), space.clone());
+        let (machine, bid, space) = (machine.clone(), bid.cloned(), space.clone());
         let others = self.records.clone();
         let left = (self.store)
-            .write(move |tx| assignees::confirm(tx, others.links(), (&space, &machine), recorded))
+            .write(move |tx| {
+                let granted = (&machine, bid.as_ref());
+                assignees::confirm(tx, others.links(), (&space, granted), recorded)
+            })
             .await?;
         self.pool_changed();
         self.release_left(daemon, left).await;
+        Ok(())
+    }
+
+    /// Offer the task of `space` again, which `machine` won with `bid` and
+    /// did not start. A bid that still waits for its outcome wins nothing
+    /// more; it came on `link`, or may still come on it.
+    pub(crate) async fn record_return(
+        &self,
+        (machine, link): (&MemberId, Option<u64>),
+        space: &SpaceId,
+        bid: Option<&BidId>,
+    ) -> Result<()> {
+        self.withdraw_bid((machine, link), space, bid).await;
+        let (machine, bid, space) = (machine.clone(), bid.cloned(), space.clone());
+        (self.store)
+            .write(move |tx| records::give_back(tx, &space, (&machine, bid.as_ref())))
+            .await?;
+        self.pool_changed();
         Ok(())
     }
 

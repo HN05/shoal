@@ -222,16 +222,205 @@ fn a_machine_bids_for_an_offer_admission_picks_and_starts_it_once_won() {
     machine.offer(job, 2);
 
     machine.step(&Ranking, STEP);
-    assert_eq!(machine.bids().get(&id), Some(&Bidding { displaces: false }));
+    assert_eq!(machine.bids(), [id.clone()].into());
     assert_eq!(machine.take_pooled_events(), Vec::new());
 
     machine.grant(&id, Some(Duration::from_secs(600)));
     machine.step(&Ranking, STEP);
-    assert_eq!(machine.bids(), HashMap::new());
+    assert!(machine.bids().is_empty());
     assert_eq!(
         machine.take_pooled_events(),
         vec![(id, PooledEvent::Started(UnixTime::EPOCH + STEP))]
     );
+}
+
+#[test]
+fn a_machine_bids_for_an_offer_under_every_policy() {
+    for policy in [Policy::Estimates, Policy::Feedback, Policy::Planned] {
+        let mut machine = idle_machine().under(policy, Reaction::default());
+        let job = Arrival {
+            kind: WaitKind::Job,
+            estimate: Some(4 * GIB),
+            peak: 4 * GIB,
+            pooled: true,
+            ..command(State::queued(UnixTime::EPOCH)).arrival
+        };
+        let id = job.id.clone();
+        machine.offer(job, 2);
+        machine.step(&Ranking, STEP);
+        assert_eq!(machine.bids(), [id].into(), "{policy:?}");
+    }
+}
+
+#[test]
+fn a_lost_bid_frees_its_room_and_its_offer_stays() {
+    let mut machine = idle_machine();
+    let job = Arrival {
+        kind: WaitKind::Job,
+        estimate: Some(4 * GIB),
+        peak: 4 * GIB,
+        pooled: true,
+        ..command(State::queued(UnixTime::EPOCH)).arrival
+    };
+    let id = job.id.clone();
+    machine.offer(job, 2);
+    machine.step(&Ranking, STEP);
+
+    machine.lose(&id);
+    assert!(machine.bids().is_empty());
+    assert_eq!(machine.in_use(), 0);
+    machine.step(&Ranking, STEP);
+    assert_eq!(machine.bids(), [id].into(), "it bids for the offer anew");
+}
+
+fn needing(id: &str, kind: WaitKind, memory: u64) -> Arrival {
+    Arrival {
+        id: id.into(),
+        kind,
+        estimate: Some(memory),
+        peak: memory,
+        ..command(State::queued(UnixTime::EPOCH)).arrival
+    }
+}
+
+fn running(machine: &Machine) -> Vec<String> {
+    (machine.work.iter())
+        .filter(|work| matches!(work.state, State::Running { .. }))
+        .map(|work| work.arrival.id.to_string())
+        .collect()
+}
+
+#[test]
+fn a_pending_bid_holds_its_share_of_overlapping_margins_in_replay_and_live() {
+    use crate::queue::{
+        held_jobs::held_jobs,
+        pooled::{ClaimStep, PoolClaim},
+    };
+    use shoal_protocol::runs::{EstimateSource, Margin};
+
+    let noisy = |memory, margin| {
+        Some(Estimate {
+            memory,
+            source: EstimateSource::Own,
+            margin: Some(Margin {
+                memory: margin,
+                errors: EstimateSource::Own,
+            }),
+            duration: None,
+        })
+    };
+    let mut machine = idle_machine();
+    let mut running = command(State::Running {
+        since: UnixTime::EPOCH,
+        left: Some(Duration::from_secs(600)),
+    });
+    running.estimate = noisy(7 * GIB, 3 * GIB);
+    running.arrival.peak = 4 * GIB;
+    machine.work.push(running);
+    machine.offer(
+        Arrival {
+            pooled: true,
+            ..needing("bid", WaitKind::Job, 10 * GIB)
+        },
+        2,
+    );
+    let id = QueueEntryId::from("bid");
+    machine.find(&id).unwrap().estimate = noisy(10 * GIB, 4 * GIB);
+
+    let pass = machine.pass(&Ranking);
+    assert_eq!(
+        pass.admission.admitted,
+        ["bid"],
+        "{:?}",
+        pass.admission.held
+    );
+    assert!(pass.admission.displaced.is_empty());
+    let claim = PoolClaim {
+        space: "space".to_owned().into(),
+        repository: None,
+        step: ClaimStep::Bidding,
+        work: pass.admission.pooled[&id],
+        asked_at_once: false,
+    };
+    let live = held_jobs(&[claim], &Default::default());
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].cost, JobCost::counted_at(8 * GIB));
+    machine.apply(pass);
+    let activities = machine.activities();
+    assert_eq!(activities.len(), 2);
+    assert_eq!(activities[1], live[0].activity());
+    let counted = capacity::Agents::count(activities);
+    assert_eq!(
+        (
+            counted.jobs,
+            counted.job_reservation,
+            counted.margin_reserve
+        ),
+        (1, 8 * GIB, 3 * GIB)
+    );
+    let local = needing("local", WaitKind::Command, GIB / 2);
+    machine.queue(local, machine.now, None);
+    let next = machine.pass(&Ranking);
+    assert_eq!(
+        next.admission.admitted,
+        ["local"],
+        "{:?}",
+        next.admission.held
+    );
+    assert!(next.admission.displaced.is_empty());
+}
+
+#[test]
+fn local_builds_wait_for_four_bids_only_until_their_room_is_free() {
+    const JOB: u64 = 4_298_214_604;
+    let memory = Memory {
+        work: 4 * JOB + 4_000_000_000,
+        critical: 4 * JOB + 4_000_000_000,
+        swap: None,
+    };
+    let cpu = Cpu {
+        cores: 8,
+        agent_millicores: 250,
+    };
+    let estimator = Estimator::new(Estimates::Recorded, HashMap::new());
+    let mut machine = Machine::new(
+        (memory, Outside::default()),
+        (cpu, Load::default()),
+        Vec::new(),
+        estimator,
+        UnixTime::EPOCH,
+    );
+    let jobs = ["s154", "s161", "s166", "s174"];
+    for id in jobs {
+        let job = Arrival {
+            pooled: true,
+            ..needing(id, WaitKind::Job, JOB)
+        };
+        machine.offer(job, 2);
+    }
+    for _ in jobs {
+        machine.step(&Ranking, STEP);
+    }
+    assert_eq!(machine.bids(), jobs.map(QueueEntryId::from).into());
+
+    let local = [
+        needing("tests", WaitKind::Command, 7_100_000_000),
+        needing("seed", WaitKind::SeedBuild, 7_100_000_000),
+    ];
+    for arrival in local {
+        let since = machine.now;
+        machine.queue(arrival, since, None);
+    }
+    machine.step(&Ranking, STEP);
+    assert!(running(&machine).is_empty(), "the bids hold the room");
+
+    for id in jobs {
+        machine.withdraw(&id.into());
+    }
+    for _ in 0..2 {
+        machine.step(&Ranking, STEP);
+    }
+    assert_eq!(running(&machine), ["tests", "seed"]);
 }
 
 fn calibrating_machine(job: Arrival) -> Machine {
@@ -496,7 +685,7 @@ fn a_job_this_machine_bids_for_keeps_its_forecast_until_it_runs() {
     };
 
     machine.step(&Ranking, STEP);
-    assert!(machine.bids().contains_key(&id));
+    assert_eq!(machine.bids(), [id.clone()].into());
     let (without, unfamiliar) = counts(&machine);
     assert!(unfamiliar);
     assert!(without >= 4 * GIB, "{without}");
@@ -504,7 +693,7 @@ fn a_job_this_machine_bids_for_keeps_its_forecast_until_it_runs() {
     for _ in 0..3 {
         machine.step(&Ranking, STEP);
     }
-    assert!(machine.bids().contains_key(&id));
+    assert_eq!(machine.bids(), [id.clone()].into());
     assert!(!counts(&machine).1);
 
     machine.grant(&id, Some(Duration::from_secs(20 * 60)));

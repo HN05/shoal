@@ -2,11 +2,11 @@ use shoal_selectors::Selector;
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::{Context as _, Result};
-use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
+use shoal_ids::{bid_ids::BidId, delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        pool::{BidOutcome, CarriedLogin, PooledTask, PooledWork},
+        pool::{CarriedLogin, PooledTask, PooledWork},
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
@@ -16,21 +16,20 @@ use shoal_protocol::{
 };
 
 use super::{
-    claims::{self, Claimed, Step, Work},
+    claims::{self, Claimed, Step, Taken, Work},
     decide::{
-        self, AfterBid, Arrival, Grants, Heard, LOOK_EVERY, Record, RecordJob, Settle,
-        SettleHandover, SettleJob,
+        self, Arrival, Grants, LOOK_EVERY, Record, RecordJob, Settle, SettleHandover, SettleJob,
     },
 };
-use crate::{Hub, daemon::Daemon, log};
+use crate::{
+    Hub,
+    daemon::{ClaimedJob, Daemon},
+    log,
+};
 
 impl Hub {
     pub(crate) async fn keep_tending_pool(&self, daemon: &Arc<dyn Daemon>) {
         super::records::log_unreadable(&self.store.state());
-        let found = claims::bidding(&self.store.state()).into_iter();
-        self.maybe_kept
-            .found(found.map(|claimed| claimed.space))
-            .await;
         let mut failing = None;
         loop {
             match self.tend_pool(&**daemon).await {
@@ -59,22 +58,21 @@ impl Hub {
         // the starts it claimed, and it gives back the jobs that wait here.
         if self.going_dark() {
             self.keep_offers(daemon, Vec::new());
-            return self.settle_jobs(daemon, &Grants::default(), true).await;
+            return self.give_back_waiting(daemon).await;
         }
         if self.this_machine(daemon).await?.is_none() {
             self.keep_offers(daemon, Vec::new());
             return self.drop_claims_without_hub(daemon).await;
         }
-        // First, so a bid the hub cannot hear frees its slot while the hub
-        // stays out of reach.
-        self.settle_bids(daemon).await?;
         let room = daemon.queue().queue_room().await?;
+        // Before the grants, which then name every task it claimed by now.
+        let claimed = claims::all(&self.store.state());
         let held = (self.grants(daemon).await?.into_iter())
             .map(|entry| (entry.task.space, entry.task.assignees))
             .collect();
         let grants = Grants(held);
-        self.settle_claims(daemon, &grants).await?;
-        self.settle_jobs(daemon, &grants, !decide::admits(&room))
+        self.settle_claims(daemon, &claimed, &grants).await?;
+        self.settle_jobs(daemon, claimed, (&grants, !decide::admits(&room)))
             .await?;
         // Read again: settling confirmed some, which must not run again.
         self.record_granted_tasks(daemon).await?;
@@ -106,7 +104,9 @@ impl Hub {
     ) -> Result<HashMap<SpaceId, anyhow::Error>> {
         let mut failed = HashMap::new();
         for granted in self.grants(daemon).await? {
-            if let Err(error) = self.record_granted(daemon, &granted.task).await {
+            let bid = granted.grant.and_then(|grant| grant.bid);
+            let recorded = self.record_granted(daemon, &granted.task, bid.as_ref());
+            if let Err(error) = recorded.await {
                 let space = granted.task.space;
                 log!("hub: could not record the pooled task of space {space}: {error:#}");
                 failed.insert(space, error);
@@ -115,82 +115,28 @@ impl Hub {
         Ok(failed)
     }
 
-    async fn settle_bids(&self, daemon: &dyn Daemon) -> Result<()> {
-        let bidding = claims::bidding(&self.store.state());
-        let spaces = bidding.iter().map(|claimed| claimed.space.clone());
-        self.maybe_kept.keep_only(&spaces.collect()).await;
-        if bidding.is_empty() {
-            return Ok(());
-        }
-        let capacity = daemon.queue().queue_room().await?;
-        let bids = (bidding.iter()).map(|claimed| {
-            let seed_delay = (claimed.repository.as_ref())
-                .and_then(|repository| self.seed_delay(daemon, repository));
-            self.bid(daemon, claimed, (capacity.clone(), seed_delay))
-        });
-        let outcomes = futures_util::future::join_all(bids).await;
-        for (space, outcome) in (bidding.iter().map(|claimed| &claimed.space)).zip(outcomes) {
-            let settled = self.settle_bid(daemon, space, outcome).await;
-            if let Err(error) = settled {
-                log!(
-                    "hub: could not settle the bid for the pooled start of space {space}: {error:#}"
-                );
-            }
-        }
-        Ok(())
-    }
-
-    async fn settle_bid(
-        &self,
-        daemon: &dyn Daemon,
-        space: &SpaceId,
-        outcome: Result<BidOutcome>,
-    ) -> Result<()> {
-        let heard = heard_of(space, outcome);
-        let may_keep = self.maybe_kept.note(space, decide::keeps(&heard)).await;
-        match decide::after_bid(heard, may_keep) {
-            AfterBid::Record(task) => {
-                log!("hub: this machine won the pooled start of space {space}");
-                self.record_granted(daemon, &task).await
-            }
-            AfterBid::Drop => self.drop_bid(daemon, space).await,
-            AfterBid::Keep => Ok(()),
-        }
-    }
-
     async fn drop_claims_without_hub(&self, daemon: &dyn Daemon) -> Result<()> {
         self.withdraw_own_bids().await;
         let dropped = (self.store)
             .write(|tx| Ok(claims::forget_without_hub(tx)))
             .await?;
-        self.maybe_kept.forget_all().await;
         if dropped {
             daemon.queue().wake_admission();
         }
         Ok(())
     }
 
-    async fn drop_bid(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
-        let dropped = space.clone();
-        (self.store)
-            .write(move |tx| {
-                if claims::step_of(&tx.state(), &dropped) == Some(Step::Bidding) {
-                    claims::forget(tx, &dropped);
-                }
-                Ok(())
-            })
-            .await?;
-        self.maybe_kept.forget(space).await;
-        daemon.queue().wake_admission();
-        Ok(())
-    }
-
-    async fn settle_claims(&self, daemon: &dyn Daemon, grants: &Grants) -> Result<()> {
-        for claimed in claims::all(&self.store.state()) {
+    async fn settle_claims(
+        &self,
+        daemon: &dyn Daemon,
+        claimed: &[Claimed],
+        grants: &Grants,
+    ) -> Result<()> {
+        for claimed in claimed {
             match claimed.work {
                 Work::Start | Work::LightStart => {}
                 Work::Handover => {
-                    if let Err(error) = self.settle_handover(daemon, &claimed, grants).await {
+                    if let Err(error) = self.settle_handover(daemon, claimed, grants).await {
                         let space = &claimed.space;
                         log!(
                             "hub: could not settle the claim of space {space} handed over: {error:#}"
@@ -242,7 +188,7 @@ impl Hub {
     async fn apply_settle(
         &self,
         daemon: &dyn Daemon,
-        claimed: Claimed,
+        claimed: &Claimed,
         settle: Settle,
         grants: &Grants,
     ) -> Result<()> {
@@ -280,7 +226,13 @@ impl Hub {
 
     pub(crate) async fn give_back_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
-        self.settle_jobs(daemon, &Grants::default(), true).await
+        self.give_back_waiting(daemon).await
+    }
+
+    async fn give_back_waiting(&self, daemon: &dyn Daemon) -> Result<()> {
+        let claimed = claims::all(&self.store.state());
+        self.settle_jobs(daemon, claimed, (&Grants::default(), true))
+            .await
     }
 
     /// A job admission took meanwhile stays.
@@ -289,9 +241,14 @@ impl Hub {
         self.give_back(daemon, space).await
     }
 
-    async fn settle_jobs(&self, daemon: &dyn Daemon, grants: &Grants, dark: bool) -> Result<()> {
-        let claimed = (claims::all(&self.store.state()).into_iter())
-            .filter(|claimed| matches!(claimed.work, Work::Job { .. }));
+    async fn settle_jobs(
+        &self,
+        daemon: &dyn Daemon,
+        claimed: Vec<Claimed>,
+        (grants, dark): (&Grants, bool),
+    ) -> Result<()> {
+        let claimed =
+            (claimed.into_iter()).filter(|claimed| matches!(claimed.work, Work::Job { .. }));
         for claimed in claimed {
             let space = claimed.space;
             let settled = async {
@@ -317,7 +274,7 @@ impl Hub {
             SettleJob::Keep => Ok(()),
             SettleJob::Forget => self.forget_claim(space).await,
             SettleJob::GiveBack => self.give_back(daemon, space).await.map(drop),
-            SettleJob::Release => self.release_job(daemon, space).await,
+            SettleJob::Release => self.return_task(daemon, space).await,
         }
     }
 
@@ -328,18 +285,12 @@ impl Hub {
             return Ok(false);
         }
         log!("hub: this machine gives the claimed job of space {space} back to the pool");
-        self.release_job(daemon, space).await.map(|()| true)
-    }
-
-    async fn release_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
-        self.unclaim_job(daemon, space).await?;
-        self.forget_claim(space).await
+        self.return_task(daemon, space).await.map(|()| true)
     }
 
     /// Records the claim first, then the job.
     async fn record_granted_job(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
         let space = &task.space;
-        self.claim_step(task).await?;
         let jobs = daemon.pooled_jobs();
         let here = jobs.claimed_job(space).await?;
         let queued = match decide::record_job(here, runs_granted_job(daemon, task).await?) {
@@ -351,8 +302,7 @@ impl Hub {
             RecordJob::Confirm => Ok(()),
         };
         if let Err(error) = queued {
-            self.confirm_task(daemon, space, false).await?;
-            self.forget_claim(space).await?;
+            self.return_task(daemon, space).await?;
             return Err(error);
         }
         self.set_claim_step(task, Step::Recorded).await?;
@@ -365,16 +315,25 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         task: &PooledTask,
+        bid: Option<&BidId>,
     ) -> Result<()> {
+        let taken = self.take_grant(task, bid).await?;
+        // The hub continues a space handed over here, which imports it.
+        if task.handover().is_some() {
+            return Ok(());
+        }
+        let step = match taken {
+            Taken::Held(step) => step,
+            Taken::Late if self.started_job(daemon, task).await? => Step::Claimed,
+            Taken::Late if self.admit_late(daemon, task).await? => Step::Claimed,
+            Taken::Late | Taken::Returning => {
+                return self.return_task(daemon, &task.space).await;
+            }
+        };
         if task.job().is_some() {
             return self.record_granted_job(daemon, task).await;
         }
-        // The hub continues a space handed over here, which imports it.
-        if task.handover().is_some() {
-            return self.claim_step(task).await.map(drop);
-        }
         let space = &task.space;
-        let step = self.claim_step(task).await?;
         match decide::record(step, daemon.queue().pooled_start(space).await?) {
             // A run a crash cut off after it queued the launch records it
             // now, so a cancel of that launch here stands.
@@ -396,6 +355,13 @@ impl Hub {
         self.take_on_assignees(daemon, space, &task.assignees)
             .await?;
         self.confirm_task(daemon, space, true).await
+    }
+
+    /// Whether `task` is a CI job that started here already. Its claim ends
+    /// as it starts, so a grant whose confirmation was lost finds none.
+    async fn started_job(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<bool> {
+        Ok(task.job().is_some()
+            && daemon.pooled_jobs().claimed_job(&task.space).await? == ClaimedJob::Started)
     }
 
     async fn start_granted(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
@@ -470,10 +436,11 @@ impl Hub {
         self.send_told(daemon, told).await
     }
 
-    async fn claim_step(&self, task: &PooledTask) -> Result<Step> {
-        let granted = task.clone();
+    pub(super) async fn take_grant(&self, task: &PooledTask, bid: Option<&BidId>) -> Result<Taken> {
+        let live = self.holds.live();
+        let (granted, bid) = (task.clone(), bid.cloned());
         (self.store)
-            .write(move |tx| Ok(claims::grant(tx, &granted)))
+            .write(move |tx| Ok(claims::grant(tx, &granted, bid.as_ref(), &live)))
             .await
     }
 
@@ -511,7 +478,7 @@ impl Hub {
         self.forget_claim(space).await
     }
 
-    async fn forget_claim(&self, space: &SpaceId) -> Result<()> {
+    pub(super) async fn forget_claim(&self, space: &SpaceId) -> Result<()> {
         let forgotten = space.clone();
         (self.store)
             .write(move |tx| {
@@ -519,7 +486,6 @@ impl Hub {
                 Ok(())
             })
             .await?;
-        self.maybe_kept.forget(space).await;
         Ok(())
     }
 
@@ -565,26 +531,6 @@ async fn runs_granted_job(daemon: &dyn Daemon, task: &PooledTask) -> Result<bool
 enum Ran {
     Started,
     Refused(anyhow::Error),
-}
-
-/// What this machine heard of its bid for the pooled start of `space` from
-/// the call's `outcome`, logging a call that failed.
-fn heard_of(space: &SpaceId, outcome: Result<BidOutcome>) -> Heard {
-    match outcome {
-        Ok(BidOutcome::Won { task }) => Heard::Won(task),
-        Ok(BidOutcome::Lost) => Heard::Lost,
-        Ok(BidOutcome::Pending) => Heard::Pending,
-        Err(error) if crate::session::never_heard(&error) => {
-            log!(
-                "hub: the bid for the pooled start of space {space} never reached the hub: {error:#}"
-            );
-            Heard::Unsent
-        }
-        Err(error) => {
-            log!("hub: the bid for the pooled start of space {space} failed: {error:#}");
-            Heard::Unanswered
-        }
-    }
 }
 
 /// Where `space`, the space of a claim of a space handed over, stands here.

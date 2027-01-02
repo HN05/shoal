@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
-    model::{MachineEntry, PooledEntry, QueueEntry, RunningBuild, Space},
+    model::{MachineEntry, PoolBid, PooledEntry, QueueEntry, RunningBuild, Space},
 };
 
 /// No statuses keeps every status.
@@ -96,6 +96,14 @@ impl ListFilter {
         match build.elsewhere {
             true => self.keeps_origin(build.repository.as_ref()),
             false => self.keeps_space_repository(Some(&build.repository_id)),
+        }
+    }
+
+    /// A bid by its repository, as [`Self::keeps_running`] reads a build's.
+    pub(super) fn keeps_bid(&self, bid: &PoolBid) -> bool {
+        match bid.elsewhere {
+            true => self.keeps_origin(bid.repository.as_ref()),
+            false => self.keeps_space_repository(bid.repository_id.as_ref()),
         }
     }
 

@@ -5,7 +5,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     directory::Directory,
     link::{Call, Reply},
-    pool::{Offer, PoolChanged},
+    pool::{Offer, PoolChanged, PooledTask},
 };
 use tokio::sync::{Notify, watch};
 
@@ -25,6 +25,18 @@ use crate::{
 pub(crate) struct Offered {
     offers: Mutex<Vec<Offer>>,
     pub(super) wake: Notify,
+}
+
+impl Offered {
+    pub(super) fn task(&self, space: &SpaceId) -> Option<PooledTask> {
+        let offers = self.offers.lock().unwrap();
+        let offer = offers.iter().find(|offer| &offer.task.space == space)?;
+        Some(offer.task.clone())
+    }
+
+    pub(super) fn drop_offer(&self, space: &SpaceId) {
+        (self.offers.lock().unwrap()).retain(|offer| &offer.task.space != space);
+    }
 }
 
 pub(crate) struct Changes(watch::Sender<u64>);
@@ -47,8 +59,10 @@ impl Hub {
         let claimed = claims::all(&self.store.state());
         let claimed = |space: &SpaceId| claimed.iter().any(|claimed| &claimed.space == space);
         let offers = self.offered.offers.lock().unwrap().clone();
+        let late = (self.late_wins.all().into_iter()).map(|task| Offer { task, scarcity: 1 });
         Ok((offers.into_iter())
             .filter(|offer| !claimed(&offer.task.space))
+            .chain(late)
             .collect())
     }
 

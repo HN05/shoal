@@ -1,16 +1,25 @@
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{bid_ids::BidId, member_ids::MemberId};
 use shoal_protocol::{hub::pool::BidOutcome, placement::snapshot::Capacity};
-use shoal_schedule::placement::pool::Bid;
+use shoal_schedule::placement::pool::{Bid, WINDOW};
 
-use super::Window;
+use super::{Joining, Window};
 
-fn bid(machine: &str) -> Bid {
-    Bid {
-        machine: machine.to_owned().into(),
-        capacity: Capacity::default(),
-        displaces: false,
-        seed_delay: None,
+/// The bid `<machine>-<link>` of `machine`, which came on `link`.
+fn joining(machine: &str, link: u64) -> Joining {
+    Joining {
+        id: id(&format!("{machine}-{link}")),
+        bid: Bid {
+            machine: member(machine),
+            capacity: Capacity::default(),
+            seed_delay: None,
+        },
+        revision: 0,
+        link: Some(link),
     }
+}
+
+fn id(id: &str) -> BidId {
+    id.to_owned().into()
 }
 
 fn member(id: &str) -> MemberId {
@@ -24,36 +33,45 @@ fn bidders(window: &Window) -> Vec<MemberId> {
 #[test]
 fn a_withdrawn_bid_leaves_the_window_and_its_waiting_call_loses() {
     let mut window = Window::opened_now();
-    let mut outcome = window.join(bid("desk"), 0, Some(1));
-    drop(window.join(bid("laptop"), 0, Some(1)));
-    assert!(!window.withdraw(&member("desk")), "the laptop's bid stays");
+    let mut outcome = window.join(joining("desk", 1));
+    drop(window.join(joining("laptop", 1)));
+    assert!(window.withdraw(&id("desk-1")));
     assert_eq!(bidders(&window), [member("laptop")]);
     assert!(matches!(outcome.try_recv(), Ok(BidOutcome::Lost)));
-    assert!(window.withdraw(&member("laptop")), "no bid is left");
+    assert!(!window.withdraw(&id("desk-1")), "it left already");
+}
+
+#[test]
+fn a_late_withdrawal_leaves_the_machine_s_newer_bid() {
+    let mut window = Window::opened_now();
+    let mut earlier = window.join(joining("desk", 1));
+    let mut newer = window.join(joining("desk", 2));
+    assert!(earlier.try_recv().is_err(), "the newer bid took its place");
+    assert!(!window.withdraw(&id("desk-1")));
+    assert_eq!(window.id_of(&member("desk")), Some(id("desk-2")));
+    assert!(newer.try_recv().is_err(), "it still waits for its outcome");
 }
 
 #[test]
 fn an_ended_link_withdraws_only_the_bids_that_came_on_it() {
     let mut window = Window::opened_now();
-    drop(window.join(bid("desk"), 0, Some(2)));
-    drop(window.join(bid("laptop"), 0, Some(1)));
-    assert!(
-        !window.withdraw_link(&member("desk"), 1),
-        "desk bid again on link 2"
-    );
+    drop(window.join(joining("desk", 2)));
+    drop(window.join(joining("laptop", 1)));
+    window.withdraw_link(&member("desk"), 1);
     assert_eq!(bidders(&window), [member("desk"), member("laptop")]);
-    assert!(!window.withdraw_link(&member("laptop"), 1));
+    window.withdraw_link(&member("laptop"), 1);
     assert_eq!(bidders(&window), [member("desk")]);
 }
 
-#[test]
-fn a_bid_withdrawn_after_its_call_stopped_waiting_answers_nobody() {
+#[tokio::test(start_paused = true)]
+async fn a_window_its_bids_left_stays_until_it_closes() {
     let mut window = Window::opened_now();
-    let mut outcome = window.join(bid("desk"), 0, Some(1));
-    window.unanswered(&member("desk"));
-    assert!(window.withdraw_where(|bid, _| bid.machine == member("desk")));
-    assert!(
-        outcome.try_recv().is_err(),
-        "the call answered pending already"
-    );
+    drop(window.join(joining("desk", 1)));
+    window.withdraw(&id("desk-1"));
+    assert!(window.is_empty());
+    assert!(!window.spent());
+    tokio::time::advance(WINDOW).await;
+    assert!(window.spent());
+    drop(window.join(joining("laptop", 1)));
+    assert!(!window.spent(), "it has a bid to decide");
 }

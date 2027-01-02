@@ -786,8 +786,9 @@ connected to the hub you can use the following commands.
   start again or `shoal rm` to remove it.
 
 Each eligible machine checks blockers and ranks the start alongside its
-local queue. Bidders reserve room. The hub can wait briefly for a better
-bid or [warmer seed](../design/hub.md#waiting-for-a-warmer-seed).
+local queue. It bids only when it can take the start now without pausing
+other work, and [reserves room](queue.md#pool-bids) for at most three seconds.
+The hub picks among the bids within two seconds of the first.
 The winner uses the reserved slot for setup and launch. Once recorded
 there, the space belongs to that machine.
 

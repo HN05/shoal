@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use shoal_ids::{member_ids::MemberId, queue_entry_ids::QueueEntryId};
@@ -18,7 +18,7 @@ use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job
 
 use super::report::{MachineReport, NetworkReport, Started};
 use super::{Network, Policy, PooledArrival, entry, seeds};
-use crate::queue::replay::machine::{Bidding, Machine, PooledEvent};
+use crate::queue::replay::machine::{Machine, PooledEvent};
 use crate::queue::waits::WaitKind;
 
 const AGENT: &str = "agent";
@@ -117,9 +117,17 @@ impl<'a> Hub<'a> {
                 continue;
             }
             let opened = *window.get_or_insert(now);
-            let Some(winner) = winner(pooled, takers, (&bids, &placed), now.duration_since(opened))
-            else {
-                continue;
+            let elapsed = now.duration_since(opened);
+            let winner = match winner(pooled, takers, (&bids, &placed), elapsed) {
+                Decided::Waits => continue,
+                Decided::Leaves => {
+                    *window = None;
+                    for &taker in &*takers {
+                        machines[taker].lose(entry(pooled));
+                    }
+                    continue;
+                }
+                Decided::Grants(winner) => winner,
             };
             let takers = takers.clone();
             let seed_delay = delays[winner].get(&pooled.origin).copied().flatten();
@@ -274,22 +282,29 @@ impl<'a> Hub<'a> {
 fn bids_for(
     pooled: &PooledArrival,
     takers: &[usize],
-    (bids, placed): (&[HashMap<QueueEntryId, Bidding>], &[Placed]),
+    (bids, placed): (&[HashSet<QueueEntryId>], &[Placed]),
 ) -> Vec<Bid> {
     (takers.iter())
         .filter_map(|&taker| {
-            let bidding = bids[taker].get(entry(pooled))?;
+            if !bids[taker].contains(entry(pooled)) {
+                return None;
+            }
             let capacity = placed[taker].capacity.clone()?;
             let origin = OriginKey::of(&pooled.origin);
             let seed_delay = (capacity.registered(&origin)).and_then(|r| r.seed_delay);
             Some(Bid {
                 machine: placed[taker].id.clone(),
                 capacity,
-                displaces: bidding.displaces,
                 seed_delay,
             })
         })
         .collect()
+}
+
+enum Decided {
+    Waits,
+    Leaves,
+    Grants(usize),
 }
 
 fn winner(
@@ -297,7 +312,7 @@ fn winner(
     takers: &[usize],
     (bids, placed): (&[Bid], &[Placed]),
     elapsed: Duration,
-) -> Option<usize> {
+) -> Decided {
     let snapshot = Snapshot {
         request: request(pooled),
         machines: takers.iter().map(|&taker| placed[taker].clone()).collect(),
@@ -312,10 +327,13 @@ fn winner(
         ),
         _ => arbitrate(&snapshot, bids, scarcity, elapsed),
     };
-    let Arbitration::Grant(member) = arbitration else {
-        return None;
-    };
-    placed.iter().position(|machine| machine.id == member)
+    match arbitration {
+        Arbitration::Wait => Decided::Waits,
+        Arbitration::Leave => Decided::Leaves,
+        Arbitration::Grant(member) => (placed.iter())
+            .position(|machine| machine.id == member)
+            .map_or(Decided::Leaves, Decided::Grants),
+    }
 }
 
 /// A CI job runs as long as from a current seed plus the delay, which it

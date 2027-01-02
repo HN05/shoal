@@ -1,17 +1,15 @@
 [
   {
     "blocker_revision": 0,
-    "displaces": false,
     "repository_id": "repo",
     "space_id": "space-0",
-    "step": "bidding",
+    "step": "expired",
     "work": {
       "kind": "start"
     }
   },
   {
     "blocker_revision": 0,
-    "displaces": false,
     "space_id": "space-1",
     "step": "claimed",
     "work": {
@@ -20,7 +18,6 @@
   },
   {
     "blocker_revision": 0,
-    "displaces": false,
     "space_id": "space-2",
     "step": "recorded",
     "work": {
@@ -29,7 +26,6 @@
   },
   {
     "blocker_revision": 0,
-    "displaces": false,
     "space_id": "space-3",
     "step": "queued",
     "work": {
@@ -38,10 +34,9 @@
   },
   {
     "blocker_revision": 0,
-    "displaces": true,
     "repository_id": "repo",
     "space_id": "space-4",
-    "step": "bidding",
+    "step": "expired",
     "work": {
       "kind": "job",
       "memory": 1073741824
@@ -49,7 +44,6 @@
   },
   {
     "blocker_revision": 0,
-    "displaces": false,
     "repository_id": "repo",
     "space_id": "space-5",
     "step": "claimed",
@@ -59,7 +53,6 @@
   },
   {
     "blocker_revision": 0,
-    "displaces": false,
     "repository_id": "repo",
     "space_id": "space-6",
     "step": "claimed",
@@ -70,12 +63,40 @@
   {
     "asked_at_once": true,
     "blocker_revision": 0,
-    "displaces": false,
     "repository_id": "repo",
     "space_id": "space-7",
     "step": "claimed",
     "work": {
       "kind": "start"
+    }
+  },
+  {
+    "bid": "bid-8",
+    "blocker_revision": 0,
+    "repository_id": "repo",
+    "space_id": "space-8",
+    "step": "expired",
+    "work": {
+      "kind": "start"
+    }
+  },
+  {
+    "blocker_revision": 0,
+    "space_id": "space-9",
+    "step": "returning",
+    "work": {
+      "kind": "start"
+    }
+  },
+  {
+    "bid": "bid-10",
+    "blocker_revision": 0,
+    "repository_id": "repo",
+    "space_id": "space-10",
+    "step": "bidding",
+    "work": {
+      "kind": "job",
+      "memory": 1073741824
     }
   }
 ]

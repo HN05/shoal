@@ -103,3 +103,39 @@ fn a_repository_filter_keeps_the_running_builds_of_its_repository_alone() {
     assert!(!shoal.keeps_running(&elsewhere("shoal", Some("example.com/other"))));
     assert!(!shoal.keeps_running(&elsewhere("shoal", None)));
 }
+
+#[test]
+fn a_repository_filter_keeps_the_pool_bids_of_its_repository_alone() {
+    let bid = |repository: Option<&str>| PoolBid {
+        machine: shoal_protocol::hub::Machine {
+            id: "desk".into(),
+            name: "desk".into(),
+        },
+        elsewhere: false,
+        kind: shoal_protocol::state::QueueKind::Launch,
+        space_id: "space".to_owned().into(),
+        number: 7.into(),
+        name: "space".parse().unwrap(),
+        job: None,
+        reserves: shoal_protocol::model::BidReservation::AgentSlot,
+        repository_id: repository.map(Into::into),
+        repository: None,
+    };
+    let shoal = filter(Some("shoal"), Some("example.com/shoal"));
+    assert!(shoal.keeps_bid(&bid(Some("shoal"))));
+    assert!(!shoal.keeps_bid(&bid(Some("other"))));
+    assert!(!shoal.keeps_bid(&bid(None)));
+    assert!(filter(None, None).keeps_bid(&bid(None)));
+    // Another machine's ID for the repository is its own.
+    let elsewhere = |id: &str, origin: &str| PoolBid {
+        elsewhere: true,
+        repository: Some(RepositoryOrigin {
+            origin: Some(OriginKey::of(origin)),
+            url: None,
+            name: "shoal".into(),
+        }),
+        ..bid(Some(id))
+    };
+    assert!(shoal.keeps_bid(&elsewhere("r7", "example.com/shoal")));
+    assert!(!shoal.keeps_bid(&elsewhere("shoal", "example.com/other")));
+}

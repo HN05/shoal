@@ -257,9 +257,10 @@ gives its memory back. Shoal passes it over and sends a `runner_failed` alert.
 ### Jobs in a hub
 
 [Hub placement](network.md#placement) lists pooled jobs after machine
-queues. Machines with matching labels and room bid. The winner keeps
-the job's number and reserved capacity. Local placement takes the first
-bid. Otherwise the hub favors free capacity and intermittent machines.
+queues. Machines with matching labels bid once the job fits beside their
+running work. The winner keeps the job's number and reserved capacity. Local
+placement takes the first bid. Otherwise the hub favors intermittent machines.
+[Pool bids](queue.md#pool-bids) shows what a bid reserves.
 If the hub takes over three seconds to answer, the machine queues locally
 and reconciles on reconnect.
 

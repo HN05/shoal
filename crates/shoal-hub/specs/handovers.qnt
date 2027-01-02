@@ -518,6 +518,23 @@ module handovers {
   }
 
 
+  // Models `Event::Refused`: the machine whose bid won the space's task has
+  // no room for it any more, so the space waits for another.
+  action refused(from: str): bool = all {
+    val h = handover.get(from)
+    all {
+      h.state == Continuing,
+      handover' = handover.set(from, { ...h, state: Released, to: NONE }),
+    },
+    listed' = listed, copies' = copies, restores' = restores, link' = link,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handing' = handing,
+    package' = package,
+    word' = word, releasing' = releasing, placements' = placements,
+    queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
+    newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
+  }
+
   // Models `record_arrivals`, `kept::listed`, `Event::Arrived`, and
   // `Event::Returned` for a space taken over from `m` that came back.
   action reports(m: str): bool = all {
@@ -620,6 +637,7 @@ module handovers {
       continues(m, dest),
       imports(m),
       continued(m, answered),
+      refused(m),
       reports(m),
       takesOver(m),
       takesOverThroughPool(m),
@@ -1018,6 +1036,19 @@ module handovers {
       .then(linkOpens("laptop"))
       .then(retires("laptop"))
       .expect(not(copies.get("laptop")) and listed == "desk" and invariants)
+
+  // A winner without room leaves the space to the next.
+  run aSpaceItsWinnerRefusesGoesToTheNextTest =
+    initWith(false)
+      .then(linkDrops("laptop"))
+      .then(takesOverThroughPool("laptop"))
+      .then(continues("laptop", "desk"))
+      .then(refused("laptop"))
+      .expect(handover.get("laptop").state == Released and listed == "laptop" and invariants)
+      .then(continues("laptop", "desk"))
+      .then(imports("laptop"))
+      .then(continued("laptop", true))
+      .expect(listed == "desk" and invariants)
 
   // A dark machine that comes back before any machine won its space's task
   // keeps the space, and the task leaves the pool.

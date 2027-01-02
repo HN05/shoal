@@ -36,6 +36,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
+    bid_ids::BidId,
     member_ids::{MemberId, MemberNumber},
     move_tickets::MoveTicket,
     space_ids::{SpaceId, SpaceNumber},
@@ -571,6 +572,8 @@ pub enum Call {
     /// with [`Reply::Delivered`] once the space continues there. `claimed`
     /// says the machine claimed the space already, as an earlier call whose
     /// answer was lost began, so it answers once the space is prepared.
+    /// Answered with [`Reply::NoRoom`] where the machine's bid won the space
+    /// after it gave up the bid's room, and it has none now.
     Continue {
         space: SpaceId,
         from: String,
@@ -624,21 +627,28 @@ pub enum Call {
     /// each with how many joined machines take it. Answered with
     /// [`Reply::Offers`].
     Offers,
-    /// The calling machine's bid for the pooled task of `space`, which its
-    /// admission picked, with the capacity it measured as it bid, its seed
-    /// delay for the task's repository and whether it starts the task only
-    /// by displacing running work. The hub grants the task to one bidder by
-    /// its placement policy, so the answer may wait for the bids' window to
-    /// close, or say the window stays open for a warmer seed. A bid for a
-    /// task the hub already granted the caller wins again. Answered with
-    /// [`Reply::Bid`].
+    /// The calling machine's bid `bid` for the pooled task of `space`, which
+    /// its admission holds room for now, with the capacity it measured as it
+    /// bid and its seed delay for the task's repository. The hub grants the
+    /// task to one bidder by its placement policy, so the answer may wait
+    /// for the bids' window to close. A bid for a task the hub already
+    /// granted the caller wins again. Answered with [`Reply::Bid`].
     Bid {
+        bid: BidId,
         space: SpaceId,
         blocker_revision: u64,
         capacity: crate::placement::snapshot::Capacity,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seed_delay: Option<crate::placement::snapshot::SeedDelay>,
-        displaces: bool,
+    },
+    /// The calling machine's question how its bid `bid` for `space` ended,
+    /// whose answer it no longer waits for: the hub withdraws the bid where
+    /// it granted the machine nothing, so the bid wins nothing later.
+    /// Answered with [`Reply::Bid`].
+    WithdrawBid {
+        space: SpaceId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bid: Option<BidId>,
     },
     /// The changes to the hub's pool, which the hub writes on the call's
     /// stream as [`PoolChanged`](super::pool::PoolChanged) messages,
@@ -651,7 +661,15 @@ pub enum Call {
     /// whose number the hub keeps for it until it lists the space, or it
     /// refused the start and records nothing. Answered with
     /// [`Reply::Delivered`].
-    Confirm { space: SpaceId, recorded: bool },
+    ///
+    /// `bid` names the grant's bid, as [`Grant::bid`](super::pool::Grant::bid)
+    /// does, so a delayed word about an earlier grant changes no later one.
+    Confirm {
+        space: SpaceId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bid: Option<BidId>,
+        recorded: bool,
+    },
     /// The calling machine's word that it sends the task of `space` to the
     /// pool no more, which drops the pool's receipt of its sends. Answered
     /// with [`Reply::Delivered`].
@@ -661,10 +679,15 @@ pub enum Call {
     /// takes over those the machine queued itself, and removes those the
     /// report leaves out. Answered with [`Reply::JobsMerged`].
     ReportJobs { report: Box<super::pool::JobReport> },
-    /// The calling machine gives back the CI job of `space` it claimed and
-    /// cannot start, which waits in the pool again with its space and
-    /// number. Answered with [`Reply::Delivered`].
-    Unclaim { space: SpaceId },
+    /// The calling machine gives back the start or CI job of `space` that
+    /// its bid `bid` won and that it has not started, which waits in the
+    /// pool again with its space and number. Answered with
+    /// [`Reply::Delivered`].
+    Unclaim {
+        space: SpaceId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bid: Option<BidId>,
+    },
     /// The calling machine's word that protection stopped a run of the CI
     /// job `bound` names, before it reruns the job: the pool gives the
     /// job's rerun that lower bound. Answered with [`Reply::Delivered`].
@@ -839,7 +862,8 @@ impl Call {
             | Self::Bid { space, .. }
             | Self::Confirm { space, .. }
             | Self::Sent { space }
-            | Self::Unclaim { space }
+            | Self::Unclaim { space, .. }
+            | Self::WithdrawBid { space, .. }
             | Self::Settle { space, .. } => Some(space.clone()),
             Self::Pool { task } => Some(task.space.clone()),
             Self::Forward { request, .. }
@@ -966,6 +990,9 @@ pub enum Reply {
     },
     Offers(Vec<super::pool::Offer>),
     Bid(super::pool::BidOutcome),
+    /// The machine did not take the space a [`Call::Continue`] names, which
+    /// waits in the pool again.
+    NoRoom,
     Pool(Vec<super::pool::PoolEntry>),
     JobsMerged(super::pool::MergedJobs),
     Settled(bool),

@@ -187,19 +187,11 @@ impl Budget {
         self.drawing_builds_only(|budget| budget.claim_guarded(band, cost, runs_for))
     }
 
-    pub fn claim_build_displaces(
-        &self,
-        claim: (Band, Cost),
-        runs_for: Option<Duration>,
-        first: bool,
-    ) -> Result<bool, u64> {
-        (self.clone()).drawing_builds_only(|pooled| pooled.claim_displaces(claim, runs_for, first))
-    }
-
-    pub fn claim_build_free(&mut self, cost: impl Into<Cost>) {
-        if !self.drawing_builds_only(|budget| budget.claim_free(cost)) {
-            self.builds_only.take_all();
-        }
+    pub fn claim_build_free(&mut self, cost: impl Into<Cost>) -> Result<(), u64> {
+        let mut taken = self.clone();
+        taken.drawing_builds_only(|budget| budget.claim_free(cost))?;
+        *self = taken;
+        Ok(())
     }
 
     /// A shortfall from before stays in what is left.
@@ -241,18 +233,19 @@ impl Budget {
         placed.needs(&cost).highest()
     }
 
-    /// A bid displaces nothing. One that does not fit takes all that is left,
-    /// which keeps that room from the entries after it.
-    pub fn claim_free(&mut self, cost: impl Into<Cost>) -> bool {
+    /// Its win displaces nothing. It takes nothing where it does not fit, and
+    /// fails with the least left in a step.
+    pub fn claim_free(&mut self, cost: impl Into<Cost>) -> Result<(), u64> {
         let cost = cost.into();
-        self.place_givers(|_| true);
-        let fits = self.fits(&cost);
-        match fits {
-            true => self.take(&cost),
-            false => self.left.take_all(),
+        let mut taken = self.clone();
+        taken.place_givers(|_| true);
+        if !taken.fits(&cost) {
+            return Err(taken.left());
         }
-        self.headroom += 1;
-        fits
+        taken.take(&cost);
+        taken.headroom += 1;
+        *self = taken;
+        Ok(())
     }
 
     /// Each giver's margin that leaves the reserve makes `cost`'s margin add
@@ -299,25 +292,19 @@ impl Budget {
         self.builds_only.take_all();
     }
 
-    /// Fails with what is left where the claim neither fits nor is `first`.
-    pub fn claim_displaces(
-        &self,
-        (band, cost): (Band, Cost),
-        runs_for: Option<Duration>,
-        first: bool,
-    ) -> Result<bool, u64> {
-        let mut won = self.clone();
-        if let Err(left) = won.claim_guarded(band, cost.clone(), runs_for) {
-            if !first {
-                return Err(left);
-            }
-            won.guard(runs_for);
-            won.claim_all(band);
-        }
+    /// Takes nothing where a giver that otherwise keeps its memory would give it
+    /// back.
+    pub fn claim_all_free(&mut self, band: Band) -> bool {
+        let mut taken = self.clone();
+        taken.claim_all(band);
         let without: HashSet<Giving> = (self.clone().displaced().into_iter())
             .map(|giver| giver.work)
             .collect();
-        Ok((won.displaced().iter()).any(|giver| !without.contains(&giver.work)))
+        let free = (taken.clone().displaced().iter()).all(|giver| without.contains(&giver.work));
+        if free {
+            *self = taken;
+        }
+        free
     }
 
     pub fn displaced(mut self) -> Vec<Giver> {

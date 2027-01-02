@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
@@ -6,7 +6,8 @@ use shoal_protocol::{placement::snapshot::Capacity, rank::QueueRank, time::UnixT
 use shoal_schedule::snapshot;
 
 use super::{Machine, State, Work};
-use crate::queue::limits::Won;
+use crate::queue::limits::{Admission, Won};
+use crate::queue::pooled::ClaimedWork;
 use crate::queue::replay::seeds::SeedRun;
 use crate::queue::replay::{Arrival, band};
 use crate::queue::room;
@@ -15,7 +16,7 @@ use crate::queue::waits::WaitKind;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::queue::replay) enum Claim {
     Offered { scarcity: u32 },
-    Bidding { scarcity: u32, displaces: bool },
+    Bidding { scarcity: u32, held: ClaimedWork },
     Won,
 }
 
@@ -31,12 +32,11 @@ pub(in crate::queue::replay) enum PooledEvent {
     Ended(UnixTime),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::queue::replay) struct Bidding {
-    pub(in crate::queue::replay) displaces: bool,
-}
-
 impl Work {
+    pub(super) fn admit_to(&self, admission: &mut Admission) {
+        admission.start(&self.arrival.id, self.weighed(), self.arrival.light);
+    }
+
     pub(super) fn scarcity(&self) -> u32 {
         match self.claim {
             Some(Claim::Offered { scarcity } | Claim::Bidding { scarcity, .. }) => scarcity,
@@ -51,18 +51,21 @@ impl Machine {
         self.queue(arrival, since, Some(Claim::Offered { scarcity }));
     }
 
-    pub(in crate::queue::replay) fn bids(&self) -> HashMap<QueueEntryId, Bidding> {
+    pub(in crate::queue::replay) fn bids(&self) -> HashSet<QueueEntryId> {
         (self.work.iter())
-            .filter_map(|work| match work.claim {
-                Some(Claim::Bidding { displaces, .. }) => {
-                    Some((work.arrival.id.clone(), Bidding { displaces }))
-                }
-                _ => None,
-            })
+            .filter(|work| matches!(work.claim, Some(Claim::Bidding { .. })))
+            .map(|work| work.arrival.id.clone())
             .collect()
     }
 
-    /// Its curve ends where its recorded run's did, since a seed of another
+    pub(in crate::queue::replay) fn lose(&mut self, id: &QueueEntryId) {
+        if let Some(work) = self.find(id)
+            && let Some(Claim::Bidding { scarcity, .. }) = work.claim
+        {
+            work.claim = Some(Claim::Offered { scarcity });
+        }
+    }
+
     /// delay changes only the rebuild at its start.
     pub(in crate::queue::replay) fn grant(
         &mut self,
@@ -120,12 +123,9 @@ impl Machine {
         }
     }
 
-    pub(super) fn bid(&mut self, id: &QueueEntryId, scarcity: u32, displaces: bool) {
+    pub(super) fn bid(&mut self, id: &QueueEntryId, scarcity: u32, held: ClaimedWork) {
         if let Some(work) = self.find(id) {
-            work.claim = Some(Claim::Bidding {
-                scarcity,
-                displaces,
-            });
+            work.claim = Some(Claim::Bidding { scarcity, held });
         }
     }
 

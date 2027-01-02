@@ -21,7 +21,10 @@ use super::{
     decide::{self, Event, Standing, Step},
     records::{self, HandoverState, Recorded},
 };
-use crate::{Hub, daemon::Daemon, kept_messages, log, packages::kept, session::unexpected};
+use crate::{
+    Hub, daemon::Daemon, kept_messages, log, packages::kept, pool::imports::Continued,
+    session::unexpected,
+};
 
 enum Chosen {
     On(MemberId),
@@ -243,8 +246,12 @@ impl Hub {
         let continued = self
             .ask_to_continue(daemon, space, (from, to), (departure, claimed))
             .await;
-        let answered = continued.is_ok();
-        let recorded = self.record_handover((from, space), Event::Continued { answered });
+        let event = match &continued {
+            Ok(Continued::NoRoom) => Event::Refused,
+            Ok(Continued::Here) => Event::Continued { answered: true },
+            Err(_) => Event::Continued { answered: false },
+        };
+        let recorded = self.record_handover((from, space), event);
         match (recorded.await, continued) {
             (Ok(Step::Finish), continued) => {
                 let error = continued
@@ -292,7 +299,7 @@ impl Hub {
         id: &SpaceId,
         (from, to): (&MemberId, &MemberId),
         (departure, claimed): (Departure, bool),
-    ) -> Result<()> {
+    ) -> Result<Continued> {
         let from = self.hub_machine(from).await?.name;
         let call = Call::Continue {
             space: id.clone(),
@@ -308,7 +315,8 @@ impl Hub {
             calls.call_within(call, CONTINUE_WITHIN).await?
         };
         match reply {
-            Reply::Delivered => Ok(()),
+            Reply::Delivered => Ok(Continued::Here),
+            Reply::NoRoom => Ok(Continued::NoRoom),
             reply => Err(unexpected(reply)),
         }
     }

@@ -54,12 +54,6 @@ impl Rooms {
         self.measured.fits_job(cost)
     }
 
-    /// It waits for no memory that only its win frees.
-    pub(super) fn fits_displacing_job_bid(&self) -> Result<(), Unfit> {
-        self.beside_starts()?;
-        self.measured.fits_without_more_memory()
-    }
-
     pub(super) fn fits_command(
         &self,
         expected: Option<u64>,

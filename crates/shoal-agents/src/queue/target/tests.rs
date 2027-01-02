@@ -290,37 +290,28 @@ proptest::proptest! {
 }
 
 #[test]
-fn a_won_claim_displaces_only_what_it_takes_back() {
+fn a_bid_s_claim_takes_only_what_no_giver_holds() {
+    let low = band(Priority::LOW, Tier::New);
+    let gib = 1 << 30;
+    let mut budget = budget_of((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
+    assert_eq!(budget.claim_free(4 * gib), Err(2 * gib));
+    assert_eq!(budget.claim_build_free(4 * gib), Err(2 * gib));
+    assert_eq!(budget.claim_build_free(gib), Ok(()), "a refusal took none");
+    assert_eq!(budget.claim_build_free(2 * gib), Err(gib));
+    assert_eq!(displaced(budget), Vec::new());
+}
+
+#[test]
+fn a_bid_takes_an_idle_machine_whole_only_where_nothing_falls_out() {
     let low = band(Priority::LOW, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);
     let gib = 1 << 30;
-    let beside_an_agent = budget_of((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
-    assert_eq!(
-        beside_an_agent.claim_displaces((urgent, (gib).into()), None, false),
-        Ok(false)
-    );
-    assert_eq!(
-        beside_an_agent.claim_displaces((urgent, (4 * gib).into()), None, false),
-        Ok(true)
-    );
-    assert_eq!(
-        beside_an_agent.claim_displaces((urgent, (4 * gib).into()), None, true),
-        Ok(true)
-    );
-    assert_eq!(
-        beside_an_agent.claim_displaces((urgent, (8 * gib).into()), None, true),
-        Ok(true)
-    );
-    assert!(
-        beside_an_agent
-            .claim_displaces((urgent, (8 * gib).into()), None, false)
-            .is_err()
-    );
-    let empty = budget_of((2 * gib, 0), Vec::new());
-    assert_eq!(
-        empty.claim_displaces((urgent, (4 * gib).into()), None, true),
-        Ok(false)
-    );
+    let mut beside_an_agent = budget_of((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
+    assert!(!beside_an_agent.claim_all_free(urgent));
+    assert_eq!(beside_an_agent.claim_free(gib), Ok(()));
+    let mut empty = budget_of((2 * gib, 0), Vec::new());
+    assert!(empty.claim_all_free(urgent));
+    assert_eq!(empty.claim_free(gib), Err(0));
 }
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -402,24 +393,6 @@ fn a_claim_that_does_not_fit_leaves_the_runs_it_kept_to_later_claims() {
         Ok(())
     );
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
-}
-
-#[test]
-fn a_won_claim_that_swaps_which_giver_falls_out_displaces() {
-    let (low, between, normal, urgent) = (
-        band(Priority::LOW, Tier::New),
-        band(Priority::LOW, Tier::Checking),
-        band(Priority::NORMAL, Tier::New),
-        band(Priority::URGENT, Tier::New),
-    );
-    let givers = vec![run("large", normal, 4 * GIB), run("small", low, GIB)];
-    let mut budget = budget_of((2 * GIB, 0), givers);
-    assert_eq!(budget.claim(between, 2 * GIB), Ok(()));
-    assert_eq!(displaced(budget.clone()), vec![Giving::Run("small".into())]);
-    assert_eq!(
-        budget.claim_displaces((urgent, (2 * GIB).into()), None, false),
-        Ok(true)
-    );
 }
 
 /// The two 6 GiB margins pool into about 8.5 GiB. One command alone releases

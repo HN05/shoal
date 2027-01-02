@@ -10,7 +10,11 @@ use crate::log;
 use crate::state::{QueueKind, QueueState};
 
 impl Agents {
-    /// Returns whether none still waits.
+    pub async fn admit_now(&self, daemon: &dyn Daemon) -> Result<()> {
+        let _gate = self.claim_admission().await?;
+        self.admit_waiting(daemon, None).await.map(drop)
+    }
+
     pub async fn start_won(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {
         let _gate = self.claim_admission().await?;
         let won = won_start(&self.store.state(), &*self.records, space).is_some();

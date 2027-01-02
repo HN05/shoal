@@ -9,11 +9,14 @@ use shoal_agents::{
 };
 use shoal_core::launches::labels::mode_for_labels;
 use shoal_daemon_base::jobs::JobCost;
-use shoal_hub::{ClaimStep, ClaimedWork as HubWork};
+use shoal_hub::{ClaimStep, ClaimedWork as HubWork, OpenBid};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::byte_counts::ByteCount;
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::hub::pool::{PooledTask, PooledWork};
+use shoal_protocol::model::{BidReservation, PoolBid};
 use shoal_protocol::progress::Blocker;
+use shoal_protocol::state::QueueKind;
 
 use super::AgentRecords;
 use crate::daemon::{Manager, log};
@@ -124,6 +127,46 @@ fn offered_blockers(task: &PooledTask) -> Vec<Blocker> {
         .collect()
 }
 
+impl Manager {
+    /// The bids this machine holds room for, each with what admission
+    /// counts for it.
+    pub(in crate::daemon) async fn pool_bids(&self) -> Result<Vec<PoolBid>> {
+        let bids = self.hub.open_bids();
+        if bids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(machine) = self.hub.this_machine(self).await? else {
+            return Ok(Vec::new());
+        };
+        let counting = self.agents.agent_queue().counting();
+        let listed = |bid: OpenBid| {
+            let (kind, reserves) = match bid.work {
+                HubWork::Job { memory } => {
+                    let memory = ByteCount(counting.reserves(memory, 0));
+                    (QueueKind::Job, BidReservation::Job { memory })
+                }
+                HubWork::Start | HubWork::Handover => {
+                    (QueueKind::Launch, BidReservation::AgentSlot)
+                }
+                HubWork::LightStart => (QueueKind::Launch, BidReservation::LightAgent),
+            };
+            PoolBid {
+                machine: machine.clone(),
+                elsewhere: false,
+                kind,
+                space_id: bid.space,
+                number: bid.task.number,
+                name: bid.task.name,
+                job: bid.task.job,
+                reserves,
+                repository_id: bid.repository,
+                repository: None,
+            }
+        };
+        Ok(bids.into_iter().map(listed).collect())
+    }
+}
+
 impl Pool for Manager {
     fn pooled_offers(&self) -> BoxFuture<'_, Result<Vec<PooledOffer>>> {
         Box::pin(self.pooled_offers())
@@ -133,12 +176,11 @@ impl Pool for Manager {
         &'a self,
         offer: &'a PooledOffer,
         claimed: ClaimedWork,
-        displaces: bool,
     ) -> BoxFuture<'a, Result<()>> {
         let held = (&offer.space, offer.repository.clone());
         Box::pin(
             self.hub
-                .hold_pooled(held, offer.blocker_revision, hub_work(claimed), displaces),
+                .hold_pooled(held, offer.blocker_revision, hub_work(claimed)),
         )
     }
 }
@@ -163,14 +205,15 @@ impl PoolRecords for AgentRecords {
     }
 }
 
-/// The step of a pooled claim at `step`, none for a CI job this machine
-/// queued itself, which counts toward job room through its own entry.
+/// The step of a pooled claim at `step`, none for one that holds no room:
+/// an expired bid's, a returned grant's, or that of a CI job this machine queued itself, which
+/// counts toward job room through its own entry.
 fn held_step(step: ClaimStep) -> Option<PooledStep> {
     match step {
         ClaimStep::Bidding => Some(PooledStep::Bidding),
         ClaimStep::Claimed => Some(PooledStep::Claimed),
         ClaimStep::Recorded => Some(PooledStep::Recorded),
-        ClaimStep::Queued => None,
+        ClaimStep::Expired | ClaimStep::Returning | ClaimStep::Queued => None,
     }
 }
 
