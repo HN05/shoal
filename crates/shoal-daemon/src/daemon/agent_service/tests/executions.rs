@@ -470,20 +470,19 @@ async fn pre_setup_failure_and_identity_change_close_registration() {
 /// A process waiting in `directory`, carrying the marker of `execution` when
 /// one is given.
 fn waiting_process(directory: &Path, execution: Option<&str>) -> tokio::process::Child {
-    let mut command = tokio::process::Command::new("cat");
+    let mut command = tokio::process::Command::new("sh");
     command
+        .args(["-c", "echo running; read line"])
         .current_dir(directory)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("SHOAL_TEST_PROCESS", "1")
         .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .process_group(0)
-        .kill_on_drop(true);
+        .process_group(0);
     if let Some(execution) = execution {
         command.env(crate::env::EXECUTION_ID, execution);
     }
-    command.spawn().unwrap()
+    crate::daemon::test_support::spawn_marked_child(&mut command)
 }
 
 #[tokio::test]
